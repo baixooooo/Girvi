@@ -10,6 +10,7 @@ import {
   Vault,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
@@ -77,6 +78,7 @@ export function LandingNavbar({ onSelectFeatureTab }: LandingNavbarProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
   const { track } = useAnalytics();
+  const shouldReduceMotion = useReducedMotion();
 
   React.useEffect(() => {
     const handleScroll = () => {
@@ -118,7 +120,18 @@ export function LandingNavbar({ onSelectFeatureTab }: LandingNavbarProps) {
     track({ type: "feature_tab_selected", tabId });
     const target = document.getElementById("capabilities");
     if (target) {
-      target.scrollIntoView({ behavior: "smooth" });
+      target.scrollIntoView({ behavior: shouldReduceMotion ? "instant" : "smooth" });
+    }
+  };
+
+  const handleNavAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (href.startsWith("#")) {
+      e.preventDefault();
+      const id = href.slice(1);
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: shouldReduceMotion ? "instant" : "smooth" });
+      }
     }
   };
 
@@ -189,59 +202,73 @@ export function LandingNavbar({ onSelectFeatureTab }: LandingNavbarProps) {
             </button>
 
             {/* Accessible Two-Column Dropdown Menu */}
-            {isProductOpen && (
-              <div
-                id="product-dropdown-menu"
-                role="menu"
-                aria-labelledby="product-dropdown-trigger"
-                className="shadow-dropdown animate-in fade-in zoom-in-95 absolute left-0 top-full z-50 mt-1.5 w-[560px] rounded-xl border border-[#E4E4DF] bg-white p-3 duration-150"
-              >
-                <div className="grid grid-cols-2 gap-1.5">
-                  {PRODUCT_MENU_ITEMS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.title}
-                        role="menuitem"
-                        type="button"
-                        onClick={() => handleProductItemClick(item.tabId)}
-                        className="flex items-start gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-[#FAF9F6] focus-visible:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#242824]"
-                      >
-                        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EAF0E8] text-[#52765F]">
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-semibold text-[#20211F]">{item.title}</div>
-                          <div className="line-clamp-2 text-xs leading-snug text-[#696D68]">
-                            {item.description}
+            <AnimatePresence>
+              {isProductOpen && (
+                <motion.div
+                  id="product-dropdown-menu"
+                  role="menu"
+                  aria-labelledby="product-dropdown-trigger"
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0 : 0.18,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="shadow-dropdown absolute left-0 top-full z-50 mt-1.5 w-[560px] rounded-xl border border-[#E4E4DF] bg-white p-3"
+                >
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {PRODUCT_MENU_ITEMS.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.title}
+                          role="menuitem"
+                          type="button"
+                          onClick={() => handleProductItemClick(item.tabId)}
+                          className="flex items-start gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-[#FAF9F6] focus-visible:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#242824]"
+                        >
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EAF0E8] text-[#52765F]">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
                           </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="mt-2.5 flex items-center justify-between border-t border-[#E4E4DF] px-2 pt-2.5 text-xs text-[#696D68]">
-                  <span>Designed specifically for Indian pawnshop operations</span>
-                  <a
-                    href="#workflow"
-                    onClick={() => setIsProductOpen(false)}
-                    className="font-medium text-[#52765F] hover:underline"
-                  >
-                    View daily workflow →
-                  </a>
-                </div>
-              </div>
-            )}
+                          <div>
+                            <div className="text-sm font-semibold text-[#20211F]">{item.title}</div>
+                            <div className="line-clamp-2 text-xs leading-snug text-[#696D68]">
+                              {item.description}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#E4E4DF] px-2 pt-2.5 text-xs text-[#696D68]">
+                    <span>Designed specifically for Indian pawnshop operations</span>
+                    <a
+                      href="#workflow"
+                      onClick={(e) => {
+                        handleNavAnchorClick(e, "#workflow");
+                        setIsProductOpen(false);
+                      }}
+                      className="font-medium text-[#52765F] hover:underline"
+                    >
+                      View daily workflow →
+                    </a>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <a
             href="#workflow"
+            onClick={(e) => handleNavAnchorClick(e, "#workflow")}
             className="rounded-md px-3 py-2 transition-colors hover:text-[#20211F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#242824]"
           >
             How it works
           </a>
           <a
             href="#pricing"
+            onClick={(e) => handleNavAnchorClick(e, "#pricing")}
             className="rounded-md px-3 py-2 transition-colors hover:text-[#20211F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#242824]"
           >
             Pricing
@@ -288,78 +315,96 @@ export function LandingNavbar({ onSelectFeatureTab }: LandingNavbarProps) {
       </div>
 
       {/* Mobile Menu Drawer */}
-      {isMobileMenuOpen && (
-        <div
-          id="mobile-navigation-menu"
-          className="animate-in slide-in-from-top-2 space-y-4 border-b border-[#E4E4DF] bg-white px-4 pb-6 pt-2 duration-150 md:hidden"
-        >
-          <div className="space-y-1">
-            <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-[#696D68]">
-              Capabilities
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <motion.div
+            id="mobile-navigation-menu"
+            initial={shouldReduceMotion ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
+            transition={{
+              duration: shouldReduceMotion ? 0 : 0.22,
+              ease: [0.16, 1, 0.3, 1],
+            }}
+            className="overflow-hidden border-b border-[#E4E4DF] bg-white px-4 pb-6 pt-2 md:hidden"
+          >
+            <div className="space-y-1">
+              <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-[#696D68]">
+                Capabilities
+              </div>
+              <div className="grid grid-cols-1 gap-1">
+                {PRODUCT_MENU_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={() => handleProductItemClick(item.tabId)}
+                      className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
+                    >
+                      <Icon className="h-4 w-4 text-[#52765F]" />
+                      <span>{item.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-1">
-              {PRODUCT_MENU_ITEMS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => handleProductItemClick(item.tabId)}
-                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
-                  >
-                    <Icon className="h-4 w-4 text-[#52765F]" />
-                    <span>{item.title}</span>
-                  </button>
-                );
-              })}
+
+            <div className="space-y-1 border-t border-[#E4E4DF] pt-3">
+              <a
+                href="#workflow"
+                onClick={(e) => {
+                  handleNavAnchorClick(e, "#workflow");
+                  setIsMobileMenuOpen(false);
+                }}
+                className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
+              >
+                How it works
+              </a>
+              <a
+                href="#pricing"
+                onClick={(e) => {
+                  handleNavAnchorClick(e, "#pricing");
+                  setIsMobileMenuOpen(false);
+                }}
+                className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
+              >
+                Pricing
+              </a>
+              <a
+                href="#faq"
+                onClick={(e) => {
+                  handleNavAnchorClick(e, "#faq");
+                  setIsMobileMenuOpen(false);
+                }}
+                className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
+              >
+                FAQ
+              </a>
             </div>
-          </div>
 
-          <div className="space-y-1 border-t border-[#E4E4DF] pt-3">
-            <a
-              href="#workflow"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
-            >
-              How it works
-            </a>
-            <a
-              href="#pricing"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
-            >
-              Pricing
-            </a>
-            <a
-              href="#faq"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block rounded-md px-3 py-2 text-sm font-medium text-[#20211F] hover:bg-[#FAF9F6]"
-            >
-              FAQ
-            </a>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-[#E4E4DF] pt-4">
-            <Link
-              to="/login"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="flex items-center justify-center rounded-lg border border-[#E4E4DF] py-2.5 text-sm font-semibold text-[#20211F] hover:bg-[#FAF9F6]"
-            >
-              Login
-            </Link>
-            <Link
-              to="/signup"
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                track({ type: "primary_cta_clicked", location: "nav" });
-              }}
-              className="flex items-center justify-center rounded-lg bg-[#242824] py-2.5 text-sm font-semibold text-white hover:bg-[#1B1E1B]"
-            >
-              Get started for free
-            </Link>
-          </div>
-        </div>
-      )}
+            <div className="flex flex-col gap-2 border-t border-[#E4E4DF] pt-4">
+              <Link
+                to="/login"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="flex items-center justify-center rounded-lg border border-[#E4E4DF] py-2.5 text-sm font-semibold text-[#20211F] hover:bg-[#FAF9F6]"
+              >
+                Login
+              </Link>
+              <Link
+                to="/signup"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  track({ type: "primary_cta_clicked", location: "nav" });
+                }}
+                className="flex items-center justify-center rounded-lg bg-[#242824] py-2.5 text-sm font-semibold text-white hover:bg-[#1B1E1B]"
+              >
+                Get started for free
+              </Link>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }
