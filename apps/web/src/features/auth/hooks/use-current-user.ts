@@ -1,0 +1,118 @@
+import { useAuth, useUser } from "@clerk/clerk-react";
+import type {
+  AccountAccessStatus,
+  AuthMeResponse,
+  AuthShopMembership,
+  AuthUser,
+  DemoSessionData,
+  OnboardingProgressData,
+} from "@girvii/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { apiClient, getDemoToken, setDemoToken } from "../../../lib/api-client.js";
+
+interface UseCurrentUserReturn {
+  user: AuthUser | null;
+  shops: AuthShopMembership[];
+  currentShop: AuthShopMembership | null;
+  needsOnboarding: boolean;
+  accessStatus: AccountAccessStatus;
+  onboardingProgress: OnboardingProgressData | null;
+  isDemoSession: boolean;
+  demoSession: DemoSessionData | null;
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
+  syncUser: () => Promise<void>;
+  enterDemoMode: () => Promise<void>;
+  exitDemoMode: () => void;
+  resetDemoWorkspace: () => Promise<void>;
+}
+
+export function useCurrentUser(): UseCurrentUserReturn {
+  const { isSignedIn, isLoaded: isClerkLoaded } = useAuth();
+  const { user: clerkUser } = useUser();
+  const queryClient = useQueryClient();
+
+  const activeDemoToken = getDemoToken();
+
+  const query = useQuery({
+    queryKey: ["auth", "me", clerkUser?.id ?? "guest", activeDemoToken ?? "no-demo"],
+    queryFn: async (): Promise<AuthMeResponse> => {
+      const response = await apiClient.get<{ status: string; data: AuthMeResponse }>(
+        "/api/v1/auth/me",
+      );
+      return response.data.data;
+    },
+    // Query runs when either Clerk user is authenticated OR an isolated demo session token is active
+    enabled: Boolean((isClerkLoaded && isSignedIn && clerkUser?.id) || activeDemoToken),
+    staleTime: 1000 * 60 * 2,
+    retry: 1,
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      if (!clerkUser) return;
+      await apiClient.post("/api/v1/auth/sync", {
+        clerkUserId: clerkUser.id,
+        email: clerkUser.primaryEmailAddress?.emailAddress ?? "",
+        firstName: clerkUser.firstName ?? undefined,
+        lastName: clerkUser.lastName ?? undefined,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    },
+  });
+
+  const enterDemoMode = async () => {
+    const response = await apiClient.post<{ status: string; data: DemoSessionData }>(
+      "/api/v1/demo/session",
+    );
+    if (response.data?.data?.token) {
+      setDemoToken(response.data.data.token);
+      await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+    }
+  };
+
+  const exitDemoMode = () => {
+    setDemoToken(null);
+    queryClient.removeQueries({ queryKey: ["auth", "me"] });
+  };
+
+  const resetDemoWorkspace = async () => {
+    await apiClient.post("/api/v1/demo/reset");
+    await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+  };
+
+  const user = query.data?.user ?? null;
+  const shops = query.data?.shops ?? [];
+  const currentShop = shops[0] ?? null;
+  const isDemo = Boolean(query.data?.isDemoSession || activeDemoToken);
+  const accessStatus: AccountAccessStatus = query.data?.accessStatus ?? "draft";
+  const onboardingProgress = query.data?.onboardingProgress ?? null;
+  const demoSession = query.data?.demoSession ?? null;
+  const needsOnboarding = isDemo ? false : (query.data?.needsOnboarding ?? shops.length === 0);
+
+  const isLoading = !activeDemoToken && (!isClerkLoaded || (isSignedIn && query.isLoading));
+
+  return {
+    user,
+    shops,
+    currentShop,
+    needsOnboarding,
+    accessStatus,
+    onboardingProgress,
+    isDemoSession: isDemo,
+    demoSession,
+    isLoading,
+    isError: query.isError,
+    refetch: () => query.refetch(),
+    syncUser: async () => {
+      await syncMutation.mutateAsync();
+    },
+    enterDemoMode,
+    exitDemoMode,
+    resetDemoWorkspace,
+  };
+}
