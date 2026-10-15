@@ -15,6 +15,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.94",
     "@girvii/contracts": "workspace:*",
     "@girvii/database": "workspace:*",
     "cors": "^2.8.5",
