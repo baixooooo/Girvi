@@ -1,0 +1,213 @@
+import type { AuthMeResponse } from "@girvii/contracts";
+import type { NextFunction, Request, Response } from "express";
+import { z } from "zod";
+
+import { ForbiddenError, NotFoundError, ValidationError } from "../../common/errors/app-error.js";
+import { authRepository } from "./auth.repository.js";
+
+const syncUserSchema = z.object({
+  clerkUserId: z.string().min(1, "Clerk user ID is required"),
+  email: z.string().email("Valid email address is required"),
+  firstName: z.string().optional().nullable(),
+  lastName: z.string().optional().nullable(),
+});
+
+const createShopSchema = z.object({
+  name: z.string().min(2, "Shop name must be at least 2 characters").max(100),
+  code: z.string().min(2).max(10).optional(),
+});
+
+const createInvitationSchema = z.object({
+  email: z.string().email("Valid email address is required"),
+  role: z.enum(["manager", "cashier", "appraiser"]).default("cashier"),
+  expiresInHours: z.number().int().min(1).max(168).default(72),
+});
+
+export class AuthController {
+  async getMe(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        return next(new ForbiddenError("User profile could not be resolved"));
+      }
+
+      const onboardingProgress = req.isDemo
+        ? null
+        : await authRepository.getOnboardingProgress(req.user.id);
+
+      const responseData: AuthMeResponse = {
+        user: req.user,
+        shops: req.userShops || [],
+        needsOnboarding:
+          !req.isDemo && req.user.accessStatus === "draft" && (req.userShops?.length ?? 0) === 0,
+        accessStatus: req.user.accessStatus,
+        onboardingProgress,
+        isDemoSession: req.isDemo,
+        demoSession: req.demoSession || null,
+      };
+
+      res.status(200).json({
+        status: "success",
+        data: responseData,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async syncUser(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsed = syncUserSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return next(new ValidationError("Invalid user sync payload", parsed.error.issues));
+      }
+
+      // Ensure client can only sync their own authenticated identity
+      if (req.auth?.userId && req.auth.userId !== parsed.data.clerkUserId) {
+        return next(new ForbiddenError("Cannot synchronize identity for a different account"));
+      }
+
+      const user = await authRepository.upsertUser({
+        clerkUserId: parsed.data.clerkUserId,
+        email: parsed.data.email,
+        firstName: parsed.data.firstName,
+        lastName: parsed.data.lastName,
+      });
+
+      const shops = await authRepository.findUserShops(user.id);
+      const onboardingProgress = await authRepository.getOnboardingProgress(user.id);
+
+      res.status(200).json({
+        status: "success",
+        data: {
+          user,
+          shops,
+          needsOnboarding: shops.length === 0 && user.accessStatus === "draft",
+          accessStatus: user.accessStatus,
+          onboardingProgress,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getInvitation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { token } = req.params;
+      if (!token) {
+        return next(new ValidationError("Invitation token is required"));
+      }
+
+      const invitation = await authRepository.findInvitationByToken(token);
+      if (!invitation) {
+        return next(new NotFoundError("Invitation token not found, expired, or revoked"));
+      }
+
+      res.status(200).json({
+        status: "success",
+        data: invitation,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async acceptInvitation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { token } = req.params;
+      if (!token) {
+        return next(new ValidationError("Invitation token is required"));
+      }
+
+      if (!req.user) {
+        return next(new ForbiddenError("Authentication required to accept an invitation"));
+      }
+
+      const invitation = await authRepository.findInvitationByToken(token);
+      if (!invitation || !invitation.isValid) {
+        return next(
+          new ValidationError("This invitation has expired, been revoked, or already accepted"),
+        );
+      }
+
+      const result = await authRepository.acceptInvitation(token, req.user.id);
+      if (!result) {
+        return next(new ValidationError("Failed to accept invitation"));
+      }
+
+      res.status(200).json({
+        status: "success",
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async createShop(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        return next(new ForbiddenError("Authentication required to create a shop"));
+      }
+
+      const parsed = createShopSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return next(new ValidationError("Invalid shop creation parameters", parsed.error.issues));
+      }
+
+      const result = await authRepository.createShopWithOwner({
+        name: parsed.data.name,
+        code: parsed.data.code,
+        ownerId: req.user.id,
+      });
+
+      const shops = await authRepository.findUserShops(req.user.id);
+
+      res.status(201).json({
+        status: "success",
+        data: {
+          shopId: result.shopId,
+          membershipId: result.membershipId,
+          shops,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async createInvitation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { shopId } = req.params;
+      if (!shopId) {
+        return next(new ValidationError("Shop ID is required"));
+      }
+
+      if (!req.user) {
+        return next(new ForbiddenError("Authentication required"));
+      }
+
+      const parsed = createInvitationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return next(new ValidationError("Invalid invitation payload", parsed.error.issues));
+      }
+
+      const result = await authRepository.createInvitation({
+        shopId,
+        email: parsed.data.email,
+        role: parsed.data.role,
+        invitedBy: req.user.id,
+        expiresInHours: parsed.data.expiresInHours,
+      });
+
+      res.status(201).json({
+        status: "success",
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export const authController = new AuthController();
