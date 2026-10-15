@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 
+import { AnimatedCurrency } from "../../../components/shared/animated-currency.js";
 import { SectionContainer } from "../../../components/shared/section-container.js";
 import { SectionHeading } from "../../../components/shared/section-heading.js";
 import { FEATURE_CAPABILITIES } from "../data/features.js";
@@ -85,7 +86,7 @@ function PreviewMetric({
   emphasis = false,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   emphasis?: boolean;
 }) {
   return (
@@ -143,7 +144,7 @@ function CustomerPreview() {
       <dl className="grid grid-cols-2 gap-6">
         <PreviewMetric label="Active pledges" value="1" />
 
-        <PreviewMetric label="Outstanding principal" value="₹25,000" />
+        <PreviewMetric label="Outstanding principal" value={<AnimatedCurrency amount={25000} />} />
       </dl>
 
       <PreviewDivider />
@@ -383,9 +384,9 @@ function ReportsPreview() {
       <PreviewHeader title="Daily summary" subtitle="20 November 2026" />
 
       <dl className="grid grid-cols-2 gap-6">
-        <PreviewMetric label="Collections" value="₹34,500" emphasis />
+        <PreviewMetric label="Collections" value={<AnimatedCurrency amount={34500} />} emphasis />
 
-        <PreviewMetric label="Amount lent" value="₹25,000" />
+        <PreviewMetric label="Amount lent" value={<AnimatedCurrency amount={25000} />} />
       </dl>
 
       {/* Simple proportional comparison */}
@@ -550,8 +551,8 @@ export function FeatureShowcase({ initialTab = "customers", onTabChange }: Featu
                       layoutId={shouldReduceMotion ? undefined : "feature-tab-underline"}
                       className="absolute inset-x-0 bottom-0 h-0.5 bg-[#365D49]"
                       transition={{
-                        duration: shouldReduceMotion ? 0 : 0.25,
-                        ease: "easeInOut",
+                        duration: shouldReduceMotion ? 0 : 0.3,
+                        ease: [0.16, 1, 0.3, 1],
                       }}
                     />
                   )}
@@ -579,8 +580,8 @@ export function FeatureShowcase({ initialTab = "customers", onTabChange }: Featu
                   initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: shouldReduceMotion ? 0 : 0.3,
-                    ease: "easeOut",
+                    duration: shouldReduceMotion ? 0 : 0.35,
+                    ease: [0.16, 1, 0.3, 1],
                   }}
                   className="grid items-center gap-10 lg:min-h-[400px] lg:grid-cols-12 lg:gap-20"
                 >
