@@ -30,11 +30,35 @@ export class NotFoundError extends AppError {
   }
 }
 
+export class BadRequestError extends AppError {
+  constructor(message = "Bad request", details?: Array<{ message: string; field?: string }>) {
+    super(message, 400, "BAD_REQUEST", details);
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(
     message = "Validation error",
     details?: Array<{ message: string; field?: string; code?: string }>,
   ) {
     super(message, 400, "VALIDATION_ERROR", details);
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  constructor(message = "Unauthorized", code = "UNAUTHORIZED") {
+    super(message, 401, code);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = "Forbidden", code = "FORBIDDEN") {
+    super(message, 403, code);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = "Resource conflict", code = "CONFLICT") {
+    super(message, 409, code);
   }
 }
