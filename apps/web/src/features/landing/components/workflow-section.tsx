@@ -7,6 +7,7 @@ import {
 } from "motion/react";
 import * as React from "react";
 
+import { AnimatedCurrency } from "../../../components/shared/animated-currency.js";
 import { EditorialImage } from "../../../components/shared/editorial-image.js";
 import { SectionContainer } from "../../../components/shared/section-container.js";
 import { SectionHeading } from "../../../components/shared/section-heading.js";
@@ -72,12 +73,14 @@ function StageVisual({ step }: { step: string }) {
         <div className="my-auto space-y-4">
           <div>
             <div className="text-xs text-[#696D68]">Payment amount</div>
-            <div className="font-heading text-2xl font-bold text-[#365D49] sm:text-3xl">₹2,000</div>
+            <div className="font-heading text-2xl font-bold text-[#365D49] sm:text-3xl">
+              <AnimatedCurrency amount={2000} />
+            </div>
           </div>
           <div className="border-t border-[#E4E4DF] pt-4">
             <div className="text-xs text-[#696D68]">Remaining balance</div>
             <div className="font-heading text-2xl font-bold text-[#20211F] sm:text-3xl">
-              ₹24,250
+              <AnimatedCurrency amount={24250} />
             </div>
           </div>
         </div>
@@ -151,8 +154,17 @@ export function WorkflowSection() {
                   return (
                     <div
                       key={stage.step}
-                      className="cursor-pointer select-none"
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isActive}
                       onClick={() => setActiveIndex(idx)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setActiveIndex(idx);
+                        }
+                      }}
+                      className="-ml-2 cursor-pointer select-none rounded-lg p-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#365D49]"
                     >
                       <h3
                         className={`font-heading text-xl font-bold tracking-tight transition-colors duration-200 sm:text-2xl lg:text-[26px] ${
@@ -186,10 +198,13 @@ export function WorkflowSection() {
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={activeStage.step}
-                      initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
-                      transition={{ duration: 0.35, ease: "easeInOut" }}
+                      exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                      transition={{
+                        duration: shouldReduceMotion ? 0 : 0.35,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
                       className="h-full w-full"
                     >
                       <StageVisual step={activeStage.step} />

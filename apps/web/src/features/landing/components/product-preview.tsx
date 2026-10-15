@@ -14,6 +14,7 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
+import { useInView, useReducedMotion } from "motion/react";
 import * as React from "react";
 import {
   Area,
@@ -26,6 +27,8 @@ import {
   YAxis,
 } from "recharts";
 
+import { AnimatedCurrency } from "../../../components/shared/animated-currency.js";
+import { AnimatedNumber } from "../../../components/shared/animated-number.js";
 import { CurrencyAmount } from "../../../components/shared/currency-amount.js";
 import { Reveal } from "../../../components/shared/reveal.js";
 import { SectionContainer } from "../../../components/shared/section-container.js";
@@ -85,7 +88,11 @@ function Metric({
       <dd
         className={`font-heading mt-2 text-xl font-semibold tabular-nums tracking-tight xl:text-2xl ${accent ? "text-[#365D49]" : "text-[#20211F]"}`}
       >
-        {amount !== undefined ? <CurrencyAmount amount={amount} /> : count}
+        {amount !== undefined ? (
+          <AnimatedCurrency amount={amount} />
+        ) : count !== undefined ? (
+          <AnimatedNumber value={count} />
+        ) : null}
       </dd>
     </div>
   );
@@ -95,8 +102,12 @@ function CashFlow() {
   const gradientId = React.useId();
   const [period, setPeriod] = React.useState<"3" | "7">("7");
   const data = period === "3" ? CASH_FLOW.slice(-3) : CASH_FLOW;
+  const sectionRef = React.useRef<HTMLElement>(null);
+  const isInView = useInView(sectionRef, { once: true, margin: "-20px" });
+  const shouldReduceMotion = useReducedMotion();
+
   return (
-    <section className={PANEL} aria-label="Sample cash flow">
+    <section ref={sectionRef} className={PANEL} aria-label="Sample cash flow">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-sm font-semibold text-[#20211F]">Cash flow</h4>
         <label className="text-xs text-[#696D68]">
@@ -104,7 +115,7 @@ function CashFlow() {
           <select
             value={period}
             onChange={(event) => setPeriod(event.target.value === "3" ? "3" : "7")}
-            className="rounded-md border border-[#E4E4DF] bg-white px-2 py-1"
+            className="rounded-md border border-[#E4E4DF] bg-white px-2 py-1 transition-colors hover:border-[#D5D5CF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#242824]"
           >
             <option value="7">7 days</option>
             <option value="3">3 days</option>
@@ -130,7 +141,7 @@ function CashFlow() {
                 <stop offset="100%" stopColor="#52765F" stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="#E4E4DF" />
+            <CartesianGrid vertical={false} stroke="#E4E4DF" strokeDasharray="3 3" />
             <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} stroke="#696D68" />
             <YAxis
               width={48}
@@ -140,14 +151,47 @@ function CashFlow() {
               stroke="#696D68"
               tickFormatter={(v: number) => `₹${v / 1000}k`}
             />
-            <Tooltip formatter={(value) => `₹${Number(value).toLocaleString("en-IN")}`} />
+            <Tooltip
+              content={({ active, payload, label }) => {
+                if (active && payload && payload.length) {
+                  return (
+                    <div className="shadow-card rounded-lg border border-[#E4E4DF] bg-white p-2.5 text-xs">
+                      <p className="font-semibold text-[#20211F]">{label}</p>
+                      <div className="mt-1.5 space-y-1">
+                        {payload.map((entry) => (
+                          <div
+                            key={entry.name}
+                            className="flex items-center justify-between gap-4 py-0.5"
+                          >
+                            <span className="flex items-center gap-1.5 text-[#696D68]">
+                              <span
+                                className="size-2 rounded-full"
+                                style={{ backgroundColor: entry.color }}
+                              />
+                              {entry.name}:
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums text-[#20211F]">
+                              ₹{Number(entry.value).toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              }}
+              cursor={{ fill: "rgba(82, 118, 95, 0.05)" }}
+            />
             <Bar
               dataKey="disbursements"
               name="Amount lent"
               fill="#242824"
               radius={[3, 3, 0, 0]}
               maxBarSize={18}
-              isAnimationActive={false}
+              isAnimationActive={!shouldReduceMotion && isInView}
+              animationDuration={750}
+              animationEasing="ease-out"
             />
             <Area
               type="monotone"
@@ -156,7 +200,9 @@ function CashFlow() {
               stroke="#52765F"
               strokeWidth={2}
               fill={`url(#${gradientId})`}
-              isAnimationActive={false}
+              isAnimationActive={!shouldReduceMotion && isInView}
+              animationDuration={850}
+              animationEasing="ease-out"
             />
           </ComposedChart>
         </ResponsiveContainer>
@@ -312,7 +358,11 @@ export function ProductPreview() {
         />
         <Reveal>
           <div className="overflow-hidden rounded-xl border border-[#E4E4DF] bg-[#FAF9F6] text-[#20211F]">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4DF] bg-white px-4 py-3 sm:px-6">
+            <div
+              role="region"
+              aria-label="Sample dashboard header"
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4DF] bg-white px-4 py-3 sm:px-6"
+            >
               <span className="font-heading text-xl font-semibold tracking-tight">girvii.</span>
               <div className="flex min-w-0 flex-wrap items-center gap-4">
                 <label className="flex min-w-0 items-center gap-2 text-[#696D68]">
@@ -333,7 +383,7 @@ export function ProductPreview() {
                   RS
                 </span>
               </div>
-            </header>
+            </div>
             <div className="flex">
               <aside
                 className="hidden w-48 shrink-0 border-r border-[#E4E4DF] bg-white p-3 lg:block"
