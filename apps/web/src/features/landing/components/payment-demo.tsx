@@ -2,6 +2,7 @@ import { ArrowRight, Check, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 
+import { AnimatedCurrency } from "../../../components/shared/animated-currency.js";
 import { CurrencyAmount } from "../../../components/shared/currency-amount.js";
 import { Reveal } from "../../../components/shared/reveal.js";
 import { SectionContainer } from "../../../components/shared/section-container.js";
@@ -98,13 +99,51 @@ export function PaymentDemo() {
       history: [payment, ...demo.history],
     });
 
-    setSuccessMessage(newTotal === 0 ? "All outstanding dues paid." : "Payment recorded.");
+    setSuccessMessage(
+      newTotal === 0
+        ? `Payment of ₹${amount.toLocaleString("en-IN")} recorded successfully.`
+        : `Payment of ₹${amount.toLocaleString("en-IN")} recorded successfully.`,
+    );
 
     setPaymentAmount(newTotal > 0 ? Math.min(DEFAULT_PAYMENT, newTotal) : "");
 
     track({
       type: "demo_payment_completed",
       amount,
+      remainingPrincipal: newPrincipal,
+    });
+  };
+
+  const handleQuickPayment = (payAmount: number) => {
+    if (isSettled || payAmount <= 0) return;
+
+    const interestCleared = Math.min(payAmount, demo.interest);
+    const principalReduced = Math.min(payAmount - interestCleared, demo.principal);
+
+    const newInterest = demo.interest - interestCleared;
+    const newPrincipal = demo.principal - principalReduced;
+    const newTotal = newPrincipal + newInterest;
+
+    const payment: PaymentRecord = {
+      receipt: `REC-${8840 + demo.history.length}`,
+      amount: payAmount,
+      interestCleared,
+      principalReduced,
+      timestamp: "Just now",
+    };
+
+    setDemo({
+      principal: newPrincipal,
+      interest: newInterest,
+      history: [payment, ...demo.history],
+    });
+
+    setSuccessMessage(`Payment of ₹${payAmount.toLocaleString("en-IN")} recorded successfully.`);
+    setPaymentAmount(newTotal > 0 ? Math.min(DEFAULT_PAYMENT, newTotal) : "");
+
+    track({
+      type: "demo_payment_completed",
+      amount: payAmount,
       remainingPrincipal: newPrincipal,
     });
   };
@@ -156,22 +195,16 @@ export function PaymentDemo() {
               <div className="mt-10">
                 <p className="text-sm text-[#696D68]">Outstanding balance</p>
 
-                <motion.div
-                  key={totalOutstanding}
-                  initial={shouldReduceMotion ? false : { opacity: 0.4, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: shouldReduceMotion ? 0 : 0.25,
-                  }}
+                <div
                   data-testid="total-outstanding"
                   aria-live="polite"
                   className="font-heading mt-2 text-4xl font-semibold tabular-nums tracking-tight text-[#20211F] sm:text-5xl"
                 >
-                  <CurrencyAmount amount={totalOutstanding} />
-                </motion.div>
+                  <AnimatedCurrency amount={totalOutstanding} duration={0.6} />
+                </div>
               </div>
 
-              {/* Open financial breakdown */}
+              {/* Open financial breakdown — principal and interest animate independently */}
               <dl className="mt-8 grid grid-cols-2 gap-6">
                 <div>
                   <dt className="text-sm text-[#696D68]">Principal</dt>
@@ -180,7 +213,7 @@ export function PaymentDemo() {
                     data-testid="principal-outstanding"
                     className="font-heading mt-2 text-2xl font-medium tabular-nums tracking-tight text-[#20211F]"
                   >
-                    <CurrencyAmount amount={demo.principal} />
+                    <AnimatedCurrency amount={demo.principal} duration={0.6} />
                   </dd>
                 </div>
 
@@ -191,7 +224,7 @@ export function PaymentDemo() {
                     data-testid="interest-outstanding"
                     className="font-heading mt-2 text-2xl font-medium tabular-nums tracking-tight text-[#365D49]"
                   >
-                    <CurrencyAmount amount={demo.interest} />
+                    <AnimatedCurrency amount={demo.interest} duration={0.6} />
                   </dd>
                 </div>
               </dl>
@@ -247,6 +280,28 @@ export function PaymentDemo() {
                           aria-hidden="true"
                         />
                       </button>
+                    </div>
+
+                    {/* Quick payment shortcuts */}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {demo.interest > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickPayment(demo.interest)}
+                          className="rounded-md border border-[#E4E4DF] bg-white px-2.5 py-1 text-xs font-medium text-[#20211F] transition-colors hover:border-[#D5D5CF] hover:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#52765F]"
+                        >
+                          Pay interest (₹{demo.interest.toLocaleString("en-IN")})
+                        </button>
+                      )}
+                      {totalOutstanding > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickPayment(totalOutstanding)}
+                          className="rounded-md border border-[#E4E4DF] bg-white px-2.5 py-1 text-xs font-medium text-[#20211F] transition-colors hover:border-[#D5D5CF] hover:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#52765F]"
+                        >
+                          Full settlement (₹{totalOutstanding.toLocaleString("en-IN")})
+                        </button>
+                      )}
                     </div>
 
                     <p className="mt-3 text-xs leading-relaxed text-[#696D68]">
