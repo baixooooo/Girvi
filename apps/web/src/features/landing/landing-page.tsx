@@ -2,7 +2,6 @@ import * as React from "react";
 
 import { FAQSection } from "./components/faq-section.js";
 import { FeatureShowcase } from "./components/feature-showcase.js";
-import { FinalCTA } from "./components/final-cta.js";
 import { HeroSection } from "./components/hero-section.js";
 import { InventoryRemindersSection } from "./components/inventory-reminders-section.js";
 import { LandingFooter } from "./components/landing-footer.js";
@@ -67,7 +66,6 @@ export function LandingPage() {
         <FAQSection />
 
         {/* SECTION 13 — Final CTA */}
-        <FinalCTA />
       </main>
 
       {/* SECTION 14 — Footer */}
