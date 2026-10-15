@@ -1,9 +1,22 @@
-// Express request augmentation
+import type { AuthShopMembership, AuthUser, DemoSessionData } from "@girvii/contracts";
+import type { Shop, ShopMembership } from "@girvii/database";
 
 declare global {
   namespace Express {
     interface Request {
       id?: string;
+      auth?: {
+        userId?: string | null;
+        sessionId?: string | null;
+        getToken?: () => Promise<string | null>;
+      };
+      user?: AuthUser;
+      userShops?: AuthShopMembership[];
+      currentShop?: Shop;
+      currentMembership?: ShopMembership;
+      isDemo?: boolean;
+      demoToken?: string;
+      demoSession?: DemoSessionData;
     }
   }
 }
