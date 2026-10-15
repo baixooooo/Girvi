@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router-dom";
 
 import { ErrorBoundary } from "../components/shared/error-boundary.js";
+import { ClerkProviderWrapper } from "../features/auth/components/clerk-provider-wrapper.js";
 import { router } from "./router.js";
 
 const queryClient = new QueryClient({
@@ -16,9 +17,11 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
+      <ClerkProviderWrapper>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ClerkProviderWrapper>
     </ErrorBoundary>
   );
 }
