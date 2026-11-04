@@ -1,0 +1,10 @@
+node_modules
+.turbo
+dist
+build
+coverage
+*.log
+.pnpm-store
+.git
+drizzle
+pnpm-lock.yaml
