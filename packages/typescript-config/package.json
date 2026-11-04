@@ -6,5 +6,11 @@
     "base.json",
     "react-app.json",
     "node-app.json"
-  ]
+  ],
+  "exports": {
+    "./base.json": "./base.json",
+    "./react-app.json": "./react-app.json",
+    "./node-app.json": "./node-app.json",
+    "./*": "./*"
+  }
 }
