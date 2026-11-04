@@ -1,0 +1,40 @@
+:root {
+  /* Girvii Core Palette */
+  --girvii-bg: #faf9f6;
+  --girvii-surface: #ffffff;
+  --girvii-ink: #20211f;
+  --girvii-action: #242824;
+  --girvii-subtle: #696d68;
+  --girvii-border: #e4e4df;
+  --girvii-green: #52765f;
+  --girvii-green-soft: #eaf0e8;
+  --girvii-yellow: #e7bd69;
+  --girvii-blue: #adc6d9;
+  --girvii-terracotta: #d69c83;
+  --girvii-success: #365d49;
+  --girvii-warning: #92520e;
+  --girvii-destructive: #a52b2b;
+
+  /* Semantic HSL for Tailwind */
+  --background: 45 25% 97.3%;
+  --surface: 0 0% 100%;
+  --foreground: 90 3% 13%;
+  --primary: 120 5% 15%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 105 22% 93%;
+  --secondary-foreground: 120 5% 15%;
+  --muted: 60 8% 95%;
+  --muted-foreground: 100 3% 42%;
+  --accent: 105 22% 93%;
+  --accent-foreground: 142 18% 39%;
+  --card: 0 0% 100%;
+  --card-foreground: 90 3% 13%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 90 3% 13%;
+  --border: 60 8% 88%;
+  --input: 60 8% 88%;
+  --ring: 120 5% 15%;
+  --destructive: 0 59% 41%;
+  --destructive-foreground: 0 0% 100%;
+  --radius: 0.625rem;
+}
