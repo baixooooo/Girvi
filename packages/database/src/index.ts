@@ -27,3 +27,4 @@ export function createDatabaseClient(options: DatabaseClientOptions) {
 }
 
 export type DatabaseInstance = ReturnType<typeof createDatabaseClient>;
+export type { TransactionSql } from "postgres";
