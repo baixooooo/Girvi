@@ -154,6 +154,12 @@ describe("Backend Authentication & Tenancy API", () => {
       expect(validateRes.body.data.role).toBe("cashier");
       expect(validateRes.body.data.isValid).toBe(true);
 
+      const differentAccount = await request(app)
+        .post("/api/v1/invitations/" + token + "/accept")
+        .set("x-test-clerk-user-id", "different_verified_account")
+        .set("x-test-email", "different@example.com");
+      expect(differentAccount.status).toBe(403);
+
       // 4. Employee logs in and accepts the invitation
       const acceptRes = await request(app)
         .post(`/api/v1/invitations/${token}/accept`)

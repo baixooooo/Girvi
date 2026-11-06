@@ -8,6 +8,7 @@ declare global {
       auth?: {
         userId?: string | null;
         sessionId?: string | null;
+        secondFactorVerified?: boolean;
         getToken?: () => Promise<string | null>;
       };
       user?: AuthUser;
