@@ -105,9 +105,12 @@ girvii/
    ```
 
 4. **Start local infrastructure (PostgreSQL & Redis):**
+
    ```bash
    docker compose up -d
    ```
+
+5. **Prepare a new development database.** Set `DATABASE_URL` for the migration command and in the API configuration, then run `pnpm --filter @girvii/database db:migrate`. The initial migration creates the Girvii 2.0 identity and operational tables. For a database that already contains the identity tables, reconcile the initial migration with its existing schema before applying it. Use a non-superuser application role without `BYPASSRLS` for tenant operations.
 
 ---
 
@@ -128,6 +131,10 @@ girvii/
 
 ---
 
+### PostgreSQL integration tests
+
+Set `GIRVII_PG_TEST_URL` to a disposable loopback PostgreSQL server and run `pnpm --filter @girvii/api test`. The account in that URL needs permission to create a scratch database and a restricted test role. The suite applies the migrations inside the scratch database, exercises the API through the restricted role, then removes its own database and role.
+
 ## 7. Contribution & Commit Conventions
 
 Commit messages must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
@@ -145,4 +152,6 @@ Husky runs `commitlint` on `commit-msg` and `lint-staged` on `pre-commit`.
 
 ## 8. Status & Business Specifications
 
-Phase 01 delivers the production-ready monorepo foundation. Business domain entities (customers, pawn tickets, loans, inventory, valuations, financial calculation rules) are intentionally marked **TBD** and will be implemented in subsequent phases upon stakeholder specification approval.
+The workspace supports customer records, pawn-ticket drafts, shop settings, employee invitations and platform access review. Platform operators need a Clerk session with MFA. Invitation links are shared by shop owners and require the recipient’s verified Clerk email. The invitation migration preserves existing links and stores a SHA-256 hash for each token.
+
+The demo provides isolated sample cash flow, payments and inventory. Production issuance and payment posting are gated until interest accrual, rounding, allocation, settlement and journal policies are approved. Live financial reporting and collateral operations depend on those workflows.
