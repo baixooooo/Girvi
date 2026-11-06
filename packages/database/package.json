@@ -21,9 +21,9 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "tsc -b && drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
+    "db:push": "tsc -b && drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
