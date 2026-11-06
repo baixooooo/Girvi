@@ -1,11 +1,18 @@
 // Girvii 2.0 Database Schema
-// Phase 01: Foundation only. Production business tables TBD pending requirements approval.
+// Phase 01 & 02: Foundation, Auth, Shops, Memberships, Invitations, Access Requests, Demo Sessions.
 
 import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
+export * from "./access-requests.js";
+export * from "./demo-sessions.js";
+export * from "./invitations.js";
+export * from "./memberships.js";
+export * from "./operations.js";
+export * from "./shops.js";
+export * from "./users.js";
+
 /**
  * Foundation ping / system health table for testing and connectivity verification.
- * Business entities (tenants, pawn tickets, items, customers) will be designed in Phase 02+.
  */
 export const systemAuditLog = pgTable("system_audit_log", {
   id: uuid("id").primaryKey().defaultRandom(),
