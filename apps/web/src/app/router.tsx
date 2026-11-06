@@ -11,10 +11,11 @@ import { ResetPasswordPage } from "../features/auth/pages/reset-password-page.js
 import { SignupPage } from "../features/auth/pages/signup-page.js";
 import { SsoCallbackPage } from "../features/auth/pages/sso-callback-page.js";
 import { VerifyEmailPage } from "../features/auth/pages/verify-email-page.js";
-import { WorkspacePage } from "../features/auth/pages/workspace-page.js";
 import { LandingPage } from "../features/landing/landing-page.js";
 import { PlaceholderLegalPage } from "../features/legal/placeholder-policy.js";
 import { OnboardingPage } from "../features/onboarding/onboarding-page.js";
+import { AppLayout, WorkspaceLoading } from "../features/workspace/app-layout.js";
+import { WorkspaceState } from "../features/workspace/workspace-ui.js";
 import { RootLayout } from "../layouts/root-layout.js";
 
 export const router = createBrowserRouter([
@@ -98,21 +99,164 @@ export const router = createBrowserRouter([
         path: "app",
         element: (
           <AuthGuard>
-            <OnboardingGuard>
-              <WorkspacePage />
+            <OnboardingGuard workspaceLoading={<WorkspaceLoading />}>
+              <AppLayout />
             </OnboardingGuard>
           </AuthGuard>
         ),
+        children: [
+          {
+            path: ":shopId",
+            children: [
+              { index: true, element: <Navigate to="dashboard" replace /> },
+              {
+                path: "dashboard",
+                handle: "Overview",
+                lazy: async () => ({
+                  Component: (await import("../features/workspace/dashboard-page.js"))
+                    .DashboardPage,
+                }),
+              },
+              {
+                path: "customers",
+                handle: "Customers",
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .CustomersPage,
+                    }),
+                  },
+                  {
+                    path: "new",
+                    handle: "Add customer",
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .NewCustomerPage,
+                    }),
+                  },
+                  {
+                    path: ":customerId",
+                    handle: "Customer details",
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .CustomerPage,
+                    }),
+                  },
+                  {
+                    path: ":customerId/edit",
+                    handle: "Edit customer",
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .EditCustomerPage,
+                    }),
+                  },
+                ],
+              },
+              {
+                path: "pawns",
+                handle: "Pawn tickets",
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .PawnsPage,
+                    }),
+                  },
+                  {
+                    path: "new",
+                    handle: "New pawn ticket",
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .NewPawnPage,
+                    }),
+                  },
+                  {
+                    path: ":pawnId",
+                    handle: "Ticket details",
+                    lazy: async () => ({
+                      Component: (await import("../features/workspace/operations-pages.js"))
+                        .PawnPage,
+                    }),
+                  },
+                ],
+              },
+              {
+                path: "payments",
+                handle: "Payments",
+                lazy: async () => ({
+                  Component: (await import("../features/workspace/demo-record-pages.js"))
+                    .PaymentsPage,
+                }),
+              },
+              {
+                path: "inventory",
+                handle: "Inventory",
+                lazy: async () => ({
+                  Component: (await import("../features/workspace/demo-record-pages.js"))
+                    .InventoryPage,
+                }),
+              },
+              {
+                path: "reports",
+                handle: "Reports",
+                lazy: async () => {
+                  const { DashboardPage } = await import("../features/workspace/dashboard-page.js");
+                  return { Component: () => <DashboardPage report /> };
+                },
+              },
+              {
+                path: "team",
+                handle: "Team",
+                lazy: async () => ({
+                  Component: (await import("../features/workspace/team-page.js")).TeamPage,
+                }),
+              },
+              {
+                path: "settings",
+                handle: "Settings",
+                lazy: async () => ({
+                  Component: (await import("../features/workspace/settings-page.js")).SettingsPage,
+                }),
+              },
+              {
+                path: "*",
+                handle: "Page unavailable",
+                element: <WorkspaceState title="Page unavailable" />,
+              },
+            ],
+          },
+        ],
       },
       {
-        path: "app/:shopId/dashboard",
-        element: (
-          <AuthGuard>
-            <OnboardingGuard>
-              <WorkspacePage />
-            </OnboardingGuard>
-          </AuthGuard>
-        ),
+        path: "admin",
+        lazy: async () => {
+          const { AdminLayout } = await import("../features/workspace/admin-pages.js");
+          return {
+            Component: () => (
+              <AuthGuard>
+                <AdminLayout />
+              </AuthGuard>
+            ),
+          };
+        },
+        children: [
+          { index: true, element: <Navigate to="/admin/access-requests" replace /> },
+          {
+            path: "access-requests",
+            lazy: async () => ({
+              Component: (await import("../features/workspace/admin-pages.js")).AccessRequestsPage,
+            }),
+          },
+          {
+            path: "access-requests/:requestId",
+            lazy: async () => ({
+              Component: (await import("../features/workspace/admin-pages.js")).AccessRequestPage,
+            }),
+          },
+        ],
       },
       {
         path: "privacy",
