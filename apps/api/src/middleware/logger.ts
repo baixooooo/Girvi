@@ -6,6 +6,14 @@ import { logger } from "../infrastructure/logger.js";
 
 export const httpLoggerMiddleware = pinoHttp({
   logger,
+  serializers: {
+    req(req) {
+      return { id: req.id, method: req.method };
+    },
+    res(res) {
+      return { statusCode: res.statusCode };
+    },
+  },
   genReqId: (req: IncomingMessage) =>
     (req as unknown as { id?: string }).id || (req.headers["x-request-id"] as string) || "unknown",
   customLogLevel: (_req: IncomingMessage, res: ServerResponse, err?: Error) => {
