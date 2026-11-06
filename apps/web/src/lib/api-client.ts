@@ -4,12 +4,18 @@ import { env } from "./env.js";
 
 let authTokenGetter: (() => Promise<string | null>) | null = null;
 let activeDemoToken: string | null = null;
+let demoVersion = 0;
+
+export function getDemoVersion() {
+  return demoVersion;
+}
 
 export function setAuthTokenGetter(getter: () => Promise<string | null>) {
   authTokenGetter = getter;
 }
 
 export function setDemoToken(token: string | null) {
+  demoVersion += 1;
   activeDemoToken = token;
   if (typeof window !== "undefined") {
     if (token) {
