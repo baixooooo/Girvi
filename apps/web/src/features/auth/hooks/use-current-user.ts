@@ -9,7 +9,7 @@ import type {
 } from "@girvii/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiClient, getDemoToken, setDemoToken } from "../../../lib/api-client.js";
+import { apiClient, getDemoToken, getDemoVersion, setDemoToken } from "../../../lib/api-client.js";
 
 interface UseCurrentUserReturn {
   user: AuthUser | null;
@@ -30,23 +30,28 @@ interface UseCurrentUserReturn {
 }
 
 export function useCurrentUser(): UseCurrentUserReturn {
-  const { isSignedIn, isLoaded: isClerkLoaded } = useAuth();
+  const { isSignedIn, userId, isLoaded: isClerkLoaded } = useAuth();
   const { user: clerkUser } = useUser();
   const queryClient = useQueryClient();
 
   const activeDemoToken = getDemoToken();
 
   const query = useQuery({
-    queryKey: ["auth", "me", clerkUser?.id ?? "guest", activeDemoToken ?? "no-demo"],
-    queryFn: async (): Promise<AuthMeResponse> => {
+    queryKey: ["auth", "me", userId ?? "guest", activeDemoToken ? getDemoVersion() : "no-demo"],
+    queryFn: async ({ signal }): Promise<AuthMeResponse> => {
       const response = await apiClient.get<{ status: string; data: AuthMeResponse }>(
         "/api/v1/auth/me",
+        { signal },
       );
+      if (Boolean(activeDemoToken) !== Boolean(response.data.data.isDemoSession)) {
+        throw new Error("Workspace session changed");
+      }
       return response.data.data;
     },
     // Query runs when either Clerk user is authenticated OR an isolated demo session token is active
-    enabled: Boolean((isClerkLoaded && isSignedIn && clerkUser?.id) || activeDemoToken),
-    staleTime: 1000 * 60 * 2,
+    enabled: Boolean((isClerkLoaded && isSignedIn && userId) || activeDemoToken),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
     retry: 1,
   });
 
@@ -94,7 +99,9 @@ export function useCurrentUser(): UseCurrentUserReturn {
   const demoSession = query.data?.demoSession ?? null;
   const needsOnboarding = isDemo ? false : (query.data?.needsOnboarding ?? shops.length === 0);
 
-  const isLoading = !activeDemoToken && (!isClerkLoaded || (isSignedIn && query.isLoading));
+  const isLoading = activeDemoToken
+    ? query.isPending
+    : !isClerkLoaded || (isSignedIn && query.isPending);
 
   return {
     user,
