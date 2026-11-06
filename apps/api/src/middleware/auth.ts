@@ -10,7 +10,7 @@ import { demoService } from "../modules/demo/demo.service.js";
 /**
  * Universal authentication middleware.
  * 1. Checks for isolated guest demo token (via x-demo-token header or query parameter).
- * 2. In non-production environments, supports testing identities via x-test-clerk-user-id or mock bearer token.
+ * 2. During automated backend tests, supports testing identities via x-test-clerk-user-id or mock bearer token.
  * 3. In production with Clerk configured, verifies the Clerk JWT.
  */
 export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
@@ -19,24 +19,23 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
     const demoToken = (req.headers["x-demo-token"] as string) || (req.query.demo_token as string);
     if (demoToken) {
       const demoSession = await demoService.getSession(demoToken);
-      if (demoSession) {
-        req.isDemo = true;
-        req.demoToken = demoToken;
-        req.demoSession = {
-          token: demoSession.token,
-          sessionId: demoSession.sessionId,
-          shopId: demoSession.shopId,
-          shopName: demoSession.shopName,
-          shopCode: demoSession.shopCode,
-          expiresAt: demoSession.expiresAt,
-          isDemo: true,
-        };
-      }
+      if (!demoSession) return next(new UnauthorizedError("The demo session has expired."));
+      req.isDemo = true;
+      req.demoToken = demoToken;
+      req.demoSession = {
+        token: demoSession.token,
+        sessionId: demoSession.sessionId,
+        shopId: demoSession.shopId,
+        shopName: demoSession.shopName,
+        shopCode: demoSession.shopCode,
+        expiresAt: demoSession.expiresAt,
+        isDemo: true,
+      };
     }
 
-    // 2. Check for testing/mock header in non-production environments
+    // 2. Check for test identities only in automated backend tests
     const testClerkUserId = req.headers["x-test-clerk-user-id"];
-    if (typeof testClerkUserId === "string" && testClerkUserId) {
+    if (env.NODE_ENV === "test" && typeof testClerkUserId === "string" && testClerkUserId) {
       req.auth = {
         userId: testClerkUserId,
         sessionId: `sess_test_${testClerkUserId}`,
@@ -50,7 +49,7 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
       const token = authHeader.substring(7);
 
       // Support mock tokens in test environment
-      if (token.startsWith("mock_token_") || env.NODE_ENV === "test") {
+      if (env.NODE_ENV === "test" && token.startsWith("mock_token_")) {
         const userId = token.replace("mock_token_", "") || "user_test_default";
         req.auth = {
           userId,
@@ -67,6 +66,10 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
             req.auth = {
               userId: verified.sub,
               sessionId: (verified.sid as string) || null,
+              secondFactorVerified:
+                Array.isArray(verified.fva) &&
+                Number.isFinite(verified.fva[1]) &&
+                verified.fva[1] >= 0,
             };
             return next();
           }
@@ -124,10 +127,11 @@ export async function resolveUser(req: Request, _res: Response, next: NextFuncti
         let realUser = await authRepository.findUserByClerkId(req.auth.userId);
         if (!realUser) {
           const testEmail =
-            typeof req.headers["x-test-email"] === "string"
+            env.NODE_ENV === "test" && typeof req.headers["x-test-email"] === "string"
               ? req.headers["x-test-email"]
               : `${req.auth.userId}@workspace.girvii.com`;
-          const testRole = (req.headers["x-test-role"] as UserRole) || "shop_owner";
+          const testRole =
+            (env.NODE_ENV === "test" && (req.headers["x-test-role"] as UserRole)) || "shop_owner";
           realUser = await authRepository.upsertUser({
             clerkUserId: req.auth.userId,
             email: testEmail,
@@ -181,21 +185,22 @@ export async function resolveUser(req: Request, _res: Response, next: NextFuncti
     if (!user) {
       // Idempotently provision application profile
       const testEmail =
-        typeof req.headers["x-test-email"] === "string"
+        env.NODE_ENV === "test" && typeof req.headers["x-test-email"] === "string"
           ? req.headers["x-test-email"]
           : `${clerkUserId}@workspace.girvii.com`;
 
       const testFirstName =
-        typeof req.headers["x-test-first-name"] === "string"
+        env.NODE_ENV === "test" && typeof req.headers["x-test-first-name"] === "string"
           ? req.headers["x-test-first-name"]
           : null;
 
       const testLastName =
-        typeof req.headers["x-test-last-name"] === "string"
+        env.NODE_ENV === "test" && typeof req.headers["x-test-last-name"] === "string"
           ? req.headers["x-test-last-name"]
           : null;
 
-      const testRole = (req.headers["x-test-role"] as UserRole) || "shop_owner";
+      const testRole =
+        (env.NODE_ENV === "test" && (req.headers["x-test-role"] as UserRole)) || "shop_owner";
 
       user = await authRepository.upsertUser({
         clerkUserId,
@@ -261,6 +266,11 @@ export function requirePlatformAdmin(req: Request, _res: Response, next: NextFun
     );
   }
 
+  if (env.NODE_ENV !== "test" && !req.auth?.secondFactorVerified) {
+    return next(
+      new ForbiddenError("Multi-factor authentication is required for platform administration."),
+    );
+  }
   return next();
 }
 

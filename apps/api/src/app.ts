@@ -13,6 +13,7 @@ import { authRouter, invitationsRouter } from "./modules/auth/auth.routes.js";
 import { demoRouter } from "./modules/demo/demo.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { onboardingRouter } from "./modules/onboarding/onboarding.routes.js";
+import { operationsRouter } from "./modules/operations/operations.routes.js";
 
 export function createApp(): Application {
   const app = express();
@@ -60,6 +61,7 @@ export function createApp(): Application {
   app.use("/onboarding", onboardingRouter);
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/demo", demoRouter);
+  app.use("/api/v1/shops/:shopId", operationsRouter);
 
   // 404 Handler
   app.use(notFoundHandler);
