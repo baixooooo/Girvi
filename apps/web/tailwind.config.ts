@@ -83,6 +83,15 @@ const config: Config = {
         card: "0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04)",
         dropdown: "0 10px 25px -5px rgba(0, 0, 0, 0.07), 0 8px 10px -6px rgba(0, 0, 0, 0.05)",
       },
+      transitionDuration: {
+        "180": "180ms",
+        "220": "220ms",
+        "250": "250ms",
+        "280": "280ms",
+      },
+      transitionTimingFunction: {
+        spring: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
     },
   },
   plugins: [tailwindAnimate],
