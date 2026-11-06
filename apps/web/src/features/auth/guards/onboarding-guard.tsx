@@ -5,13 +5,17 @@ import { useCurrentUser } from "../hooks/use-current-user.js";
 
 interface OnboardingGuardProps {
   children: React.ReactNode;
+  workspaceLoading?: React.ReactNode;
 }
 
-export function OnboardingGuard({ children }: OnboardingGuardProps) {
-  const { isDemoSession, accessStatus, isLoading } = useCurrentUser();
+export function OnboardingGuard({ children, workspaceLoading }: OnboardingGuardProps) {
+  const { isDemoSession, accessStatus, isLoading, isError } = useCurrentUser();
   const location = useLocation();
 
+  if (workspaceLoading && isError) return <>{children}</>;
+
   if (isLoading) {
+    if (workspaceLoading) return <>{workspaceLoading}</>;
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6]">
         <div className="flex flex-col items-center gap-3">
