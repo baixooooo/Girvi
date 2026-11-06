@@ -2,7 +2,14 @@ import type { AuthMeResponse } from "@girvii/contracts";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 
-import { ForbiddenError, NotFoundError, ValidationError } from "../../common/errors/app-error.js";
+import {
+  AppError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../common/errors/app-error.js";
+import { env } from "../../config/env.js";
+import { clerkClient } from "../../infrastructure/clerk.js";
 import { authRepository } from "./auth.repository.js";
 
 const syncUserSchema = z.object({
@@ -130,7 +137,34 @@ export class AuthController {
         );
       }
 
-      const result = await authRepository.acceptInvitation(token, req.user.id);
+      const inviteEmail = invitation.email.toLowerCase();
+      if (
+        !req.auth?.userId ||
+        req.user.accessStatus === "suspended" ||
+        req.user.accessStatus === "rejected"
+      ) {
+        return next(new ForbiddenError("This account cannot accept an invitation."));
+      }
+
+      let emailVerified = env.NODE_ENV === "test" && req.user.email.toLowerCase() === inviteEmail;
+      if (env.NODE_ENV !== "test") {
+        if (!clerkClient)
+          return next(
+            new AppError("Account verification is unavailable.", 503, "VERIFICATION_UNAVAILABLE"),
+          );
+        const account = await clerkClient.users.getUser(req.auth.userId);
+        emailVerified = account.emailAddresses.some(
+          (email) =>
+            email.emailAddress.toLowerCase() === inviteEmail &&
+            email.verification?.status === "verified",
+        );
+      }
+      if (!emailVerified)
+        return next(
+          new ForbiddenError("Sign in with the verified email address on this invitation."),
+        );
+
+      const result = await authRepository.acceptInvitation(token, req.user.id, inviteEmail);
       if (!result) {
         return next(new ValidationError("Failed to accept invitation"));
       }
@@ -148,6 +182,14 @@ export class AuthController {
     try {
       if (!req.user) {
         return next(new ForbiddenError("Authentication required to create a shop"));
+      }
+
+      if (
+        req.user.role !== "shop_owner" ||
+        (env.NODE_ENV !== "test" &&
+          (req.user.accessStatus !== "approved" || !req.userShops?.some((shop) => shop.isOwner)))
+      ) {
+        return next(new ForbiddenError("An approved shop owner is required to add another shop."));
       }
 
       const parsed = createShopSchema.safeParse(req.body);
@@ -192,6 +234,9 @@ export class AuthController {
         return next(new ValidationError("Invalid invitation payload", parsed.error.issues));
       }
 
+      if (!req.userShops?.some((shop) => shop.shopId === shopId && shop.isOwner)) {
+        return next(new ForbiddenError("Only the active shop owner can invite team members."));
+      }
       const result = await authRepository.createInvitation({
         shopId,
         email: parsed.data.email,

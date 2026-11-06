@@ -1,10 +1,12 @@
-import type { AccountAccessStatus } from "@girvii/contracts";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 
 import { NotFoundError, ValidationError } from "../../common/errors/app-error.js";
 import { authRepository } from "../auth/auth.repository.js";
 
+const requestStatusSchema = z
+  .enum(["draft", "pending", "approved", "rejected", "suspended"])
+  .optional();
 const reviewNoteSchema = z.object({
   notes: z.string().max(1000).optional(),
 });
@@ -12,8 +14,9 @@ const reviewNoteSchema = z.object({
 export class AdminController {
   async listAccessRequests(req: Request, res: Response, next: NextFunction) {
     try {
-      const status = req.query.status as AccountAccessStatus | undefined;
-      const requests = await authRepository.listAccessRequests(status);
+      const status = requestStatusSchema.safeParse(req.query.status);
+      if (!status.success) return next(new ValidationError("Invalid review status."));
+      const requests = await authRepository.listAccessRequests(status.data);
 
       res.status(200).json({
         status: "success",
@@ -27,7 +30,7 @@ export class AdminController {
   async getAccessRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      if (!id) {
+      if (!id || !z.string().uuid().safeParse(id).success) {
         return next(new ValidationError("Request ID is required"));
       }
 
@@ -48,12 +51,14 @@ export class AdminController {
   async approveAccessRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      if (!id) {
+      if (!id || !z.string().uuid().safeParse(id).success) {
         return next(new ValidationError("Request ID is required"));
       }
 
-      const parsed = reviewNoteSchema.safeParse(req.body);
-      const notes = parsed.success ? parsed.data.notes : undefined;
+      const parsed = reviewNoteSchema.safeParse(req.body ?? {});
+      if (!parsed.success)
+        return next(new ValidationError("Review notes must be 1,000 characters or fewer."));
+      const notes = parsed.data.notes;
 
       const reviewerId = req.user?.id || "admin_system";
       const result = await authRepository.approveAccessRequest(id, reviewerId, notes);
@@ -70,12 +75,14 @@ export class AdminController {
   async rejectAccessRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      if (!id) {
+      if (!id || !z.string().uuid().safeParse(id).success) {
         return next(new ValidationError("Request ID is required"));
       }
 
-      const parsed = reviewNoteSchema.safeParse(req.body);
-      const notes = parsed.success ? parsed.data.notes : undefined;
+      const parsed = reviewNoteSchema.safeParse(req.body ?? {});
+      if (!parsed.success)
+        return next(new ValidationError("Review notes must be 1,000 characters or fewer."));
+      const notes = parsed.data.notes;
 
       const reviewerId = req.user?.id || "admin_system";
       const success = await authRepository.rejectAccessRequest(id, reviewerId, notes);
@@ -96,12 +103,14 @@ export class AdminController {
   async suspendAccessRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      if (!id) {
+      if (!id || !z.string().uuid().safeParse(id).success) {
         return next(new ValidationError("Request ID is required"));
       }
 
-      const parsed = reviewNoteSchema.safeParse(req.body);
-      const notes = parsed.success ? parsed.data.notes : undefined;
+      const parsed = reviewNoteSchema.safeParse(req.body ?? {});
+      if (!parsed.success)
+        return next(new ValidationError("Review notes must be 1,000 characters or fewer."));
+      const notes = parsed.data.notes;
 
       const reviewerId = req.user?.id || "admin_system";
       const success = await authRepository.suspendAccessRequest(id, reviewerId, notes);
