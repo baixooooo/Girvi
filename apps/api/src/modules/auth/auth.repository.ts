@@ -3,6 +3,7 @@ import type {
   AccountAccessStatus,
   AuthShopMembership,
   AuthUser,
+  InvitationDetails,
   OnboardingBusinessData,
   OnboardingOperationsData,
   OnboardingProgressData,
@@ -11,56 +12,26 @@ import type {
   UserRole,
 } from "@girvii/contracts";
 
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from "../../common/errors/app-error.js";
+import { env } from "../../config/env.js";
 import { getDatabase } from "../../infrastructure/database.js";
 import { emailService } from "../../infrastructure/email.js";
+import { accessReviewRepository } from "../admin/access-review.repository.js";
+import {
+  acceptShopInvitation,
+  createInvitationToken,
+  createShopInvitation,
+  findShopInvitation,
+  hashInvitationToken,
+} from "./invitation.repository.js";
 
 // In-memory fallback store for development/testing when PostgreSQL is not connected
 export interface MemoryStore {
   users: Map<string, AuthUser & { updatedAt?: string }>;
-  shops: Map<
-    string,
-    {
-      id: string;
-      name: string;
-      code?: string | null;
-      ownerId: string;
-      isActive: boolean;
-      createdAt: string;
-      updatedAt: string;
-    }
-  >;
-  memberships: Map<
-    string,
-    {
-      id: string;
-      shopId: string;
-      userId: string;
-      role: ShopMemberRole;
-      permissions: string[];
-      isActive: boolean;
-      createdAt: string;
-      updatedAt: string;
-    }
-  >;
-  invitations: Map<
-    string,
-    {
-      id: string;
-      shopId: string;
-      email: string;
-      role: ShopMemberRole;
-      token: string;
-      invitedBy: string;
-      expiresAt: string;
-      acceptedAt?: string | null;
-      revokedAt?: string | null;
-      createdAt: string;
-    }
-  >;
-  accessRequests: Map<
-    string,
-    AccessRequestSummary & { step: number; userId: string; updatedAt?: string }
-  >;
+  shops: Map<string, { id: string; name: string; code?: string | null; ownerId: string; isActive: boolean; createdAt: string; updatedAt: string }>;
+  memberships: Map<string, { id: string; shopId: string; userId: string; role: ShopMemberRole; permissions: string[]; isActive: boolean; createdAt: string; updatedAt: string }>;
+  invitations: Map<string, { id: string; shopId: string; email: string; role: ShopMemberRole; tokenHash: string; invitedBy: string; expiresAt: string; acceptedAt?: string | null; revokedAt?: string | null; createdAt: string }>;
+  accessRequests: Map<string, AccessRequestSummary & { step: number; userId: string; updatedAt?: string }>;
 }
 
 export const memoryStore: MemoryStore = {
@@ -381,9 +352,7 @@ export class AuthRepository {
     };
   }
 
-  async findAccessRequestByUserId(
-    userId: string,
-  ): Promise<(AccessRequestSummary & { step: number }) | null> {
+  async findAccessRequestByUserId(userId: string): Promise<(AccessRequestSummary & { step: number }) | null> {
     const db = getDatabase();
     if (db) {
       try {
@@ -410,9 +379,7 @@ export class AuthRepository {
             surveyData: r.surveyData as OnboardingSurveyData,
             step: Number(r.step) || 1,
             status: r.status as AccountAccessStatus,
-            submittedAt: r.submittedAt
-              ? new Date(r.submittedAt).toISOString()
-              : new Date().toISOString(),
+            submittedAt: r.submittedAt ? new Date(r.submittedAt).toISOString() : new Date().toISOString(),
             reviewedAt: r.reviewedAt ? new Date(r.reviewedAt).toISOString() : null,
             reviewNotes: r.reviewNotes ? String(r.reviewNotes) : null,
             createdShopId: r.createdShopId ? String(r.createdShopId) : null,
@@ -453,9 +420,7 @@ export class AuthRepository {
   async submitAccessRequest(userId: string): Promise<AccessRequestSummary> {
     const req = await this.findAccessRequestByUserId(userId);
     if (!req) {
-      throw new Error(
-        "No onboarding draft found to submit. Please complete your business details.",
-      );
+      throw new Error("No onboarding draft found to submit. Please complete your business details.");
     }
 
     if (req.status === "approved") {
@@ -543,9 +508,7 @@ export class AuthRepository {
           operationsData: r.operationsData as OnboardingOperationsData,
           surveyData: r.surveyData as OnboardingSurveyData,
           status: r.status as AccountAccessStatus,
-          submittedAt: r.submittedAt
-            ? new Date(r.submittedAt).toISOString()
-            : new Date().toISOString(),
+          submittedAt: r.submittedAt ? new Date(r.submittedAt).toISOString() : new Date().toISOString(),
           reviewedAt: r.reviewedAt ? new Date(r.reviewedAt).toISOString() : null,
           reviewNotes: r.reviewNotes ? String(r.reviewNotes) : null,
           createdShopId: r.createdShopId ? String(r.createdShopId) : null,
@@ -589,9 +552,7 @@ export class AuthRepository {
             operationsData: r.operationsData as OnboardingOperationsData,
             surveyData: r.surveyData as OnboardingSurveyData,
             status: r.status as AccountAccessStatus,
-            submittedAt: r.submittedAt
-              ? new Date(r.submittedAt).toISOString()
-              : new Date().toISOString(),
+            submittedAt: r.submittedAt ? new Date(r.submittedAt).toISOString() : new Date().toISOString(),
             reviewedAt: r.reviewedAt ? new Date(r.reviewedAt).toISOString() : null,
             reviewNotes: r.reviewNotes ? String(r.reviewNotes) : null,
             createdShopId: r.createdShopId ? String(r.createdShopId) : null,
@@ -605,37 +566,53 @@ export class AuthRepository {
     return memoryStore.accessRequests.get(id) || null;
   }
 
-  async approveAccessRequest(
+  private readonly approvals = new Map<string, ReturnType<AuthRepository["approveAccessRequestOnce"]>>();
+
+  async approveAccessRequest(id: string, reviewerId: string, notes?: string) {
+    const database = getDatabase();
+    if (database) {
+      const result = await accessReviewRepository.approve(database, id, reviewerId, notes);
+      if (!result.replay) {
+        await emailService.sendApprovalNotification({
+          email: result.user.email,
+          businessName: result.businessName,
+          recipientName: [result.user.firstName, result.user.lastName].filter(Boolean).join(" "),
+        });
+      }
+      return { success: true, status: "approved" as const, createdShopId: result.shopId, shopId: result.shopId, user: result.user };
+    }
+    if (env.NODE_ENV === "production") throw new AppError("Review storage is unavailable.", 503, "REVIEW_STORAGE_UNAVAILABLE");
+
+    const pending = this.approvals.get(id);
+    if (pending) return pending;
+    const approval = this.approveAccessRequestOnce(id, notes);
+    this.approvals.set(id, approval);
+    try {
+      return await approval;
+    } finally {
+      this.approvals.delete(id);
+    }
+  }
+
+  private async approveAccessRequestOnce(
     id: string,
-    reviewerId: string,
     notes?: string,
-  ): Promise<{
-    success: boolean;
-    shopId: string;
-    user: AuthUser;
-    status?: string;
-    createdShopId?: string;
-  }> {
+  ): Promise<{ success: boolean; status: "approved"; createdShopId: string; shopId: string; user: AuthUser }> {
     const req = await this.getAccessRequestById(id);
     if (!req) {
-      throw new Error("Access request not found");
+      throw new NotFoundError("Access request not found.");
     }
 
     // Idempotent safeguard: if already approved and shop exists, return existing
     if (req.status === "approved" && req.createdShopId) {
       const user = (await this.findUserById(req.userId))!;
-      return {
-        success: true,
-        status: "approved" as const,
-        createdShopId: req.createdShopId,
-        shopId: req.createdShopId,
-        user,
-      };
+      return { success: true, status: "approved" as const, createdShopId: req.createdShopId, shopId: req.createdShopId, user };
     }
 
+    if (req.status !== "pending") throw new ConflictError("Only pending requests can be approved.");
     const now = new Date().toISOString();
 
-    // 1. Provision the real production pawnshop and owner membership
+    // 1. Provision the shop and owner membership for local development.
     const { shopId } = await this.createShopWithOwner({
       name: req.businessName,
       code: req.shopCode || undefined,
@@ -647,19 +624,6 @@ export class AuthRepository {
     const user = (await this.findUserById(req.userId))!;
 
     // 3. Update access request record
-    const db = getDatabase();
-    if (db) {
-      try {
-        await db.client`
-          UPDATE access_requests
-          SET status = 'approved', reviewed_by = ${reviewerId}, reviewed_at = NOW(), review_notes = ${notes || null}, created_shop_id = ${shopId}, updated_at = NOW()
-          WHERE id = ${id}
-        `;
-      } catch {
-        // ignore
-      }
-    }
-
     const memoryReq = memoryStore.accessRequests.get(id);
     if (memoryReq) {
       memoryReq.status = "approved";
@@ -679,6 +643,9 @@ export class AuthRepository {
   }
 
   async rejectAccessRequest(id: string, reviewerId: string, notes?: string): Promise<boolean> {
+    const database = getDatabase();
+    if (database) return accessReviewRepository.update(database, id, reviewerId, "rejected", notes);
+    if (env.NODE_ENV === "production") throw new AppError("Review storage is unavailable.", 503, "REVIEW_STORAGE_UNAVAILABLE");
     const req = await this.getAccessRequestById(id);
     if (!req) return false;
 
@@ -709,6 +676,9 @@ export class AuthRepository {
   }
 
   async suspendAccessRequest(id: string, reviewerId: string, notes?: string): Promise<boolean> {
+    const database = getDatabase();
+    if (database) return accessReviewRepository.update(database, id, reviewerId, "suspended", notes);
+    if (env.NODE_ENV === "production") throw new AppError("Review storage is unavailable.", 503, "REVIEW_STORAGE_UNAVAILABLE");
     const req = await this.getAccessRequestById(id);
     if (!req) return false;
 
@@ -795,6 +765,13 @@ export class AuthRepository {
     if (db) {
       try {
         await db.client.begin(async (sql) => {
+          const [owner] = await sql`
+            SELECT u.id FROM users u JOIN shops s ON s.owner_id = u.id AND s.is_active
+            JOIN shop_memberships m ON m.shop_id = s.id AND m.user_id = u.id AND m.is_active
+            WHERE u.id = ${data.ownerId} AND u.role = 'shop_owner' AND u.access_status = 'approved' AND u.is_active
+            LIMIT 1 FOR SHARE OF u, m
+          `;
+          if (!owner) throw new ForbiddenError("An approved shop owner is required to add another shop.");
           await sql`
             INSERT INTO shops (id, name, code, owner_id, is_active, created_at, updated_at)
             VALUES (${shopId}, ${data.name}, ${data.code || null}, ${data.ownerId}, true, NOW(), NOW())
@@ -804,10 +781,15 @@ export class AuthRepository {
             VALUES (${membershipId}, ${shopId}, ${data.ownerId}, 'owner', '["*"]'::jsonb, true, NOW(), NOW())
           `;
         });
-      } catch {
-        // ignore
+        return { shopId, membershipId };
+      } catch (error) {
+        if (error && typeof error === "object" && "code" in error && error.code === "23505") {
+          throw new ConflictError("This shop code is already in use.");
+        }
+        throw error;
       }
     }
+    if (env.NODE_ENV === "production") throw new AppError("Shop storage is unavailable.", 503, "SHOP_STORAGE_UNAVAILABLE");
 
     memoryStore.shops.set(shopId, {
       id: shopId,
@@ -833,70 +815,37 @@ export class AuthRepository {
     return { shopId, membershipId };
   }
 
-  async findInvitationByToken(token: string) {
-    const db = getDatabase();
-    if (db) {
-      try {
-        const result = await db.client`
-          SELECT i.id, i.token, i.email, i.shop_id as "shopId", s.name as "shopName", i.role, i.expires_at as "expiresAt", i.accepted_at as "acceptedAt", i.revoked_at as "revokedAt"
-          FROM shop_invitations i
-          JOIN shops s ON i.shop_id = s.id
-          WHERE i.token = ${token}
-          LIMIT 1
-        `;
-        if (result.length > 0) {
-          const r = result[0]!;
-          const expiresAt = new Date(r.expiresAt);
-          const now = new Date();
-          const isExpired = expiresAt < now;
-          const isAccepted = Boolean(r.acceptedAt);
-          const isRevoked = Boolean(r.revokedAt);
-          const isValid = !isExpired && !isAccepted && !isRevoked;
-
-          return {
-            id: String(r.id),
-            token: String(r.token),
-            email: String(r.email),
-            shopId: String(r.shopId),
-            shopName: String(r.shopName),
-            role: r.role as ShopMemberRole,
-            expiresAt: expiresAt.toISOString(),
-            isValid,
-            isExpired,
-            isAccepted,
-          };
-        }
-      } catch {
-        // Fallback
-      }
+  async findInvitationByToken(token: string): Promise<InvitationDetails | null> {
+    const database = getDatabase();
+    if (database) return findShopInvitation(database.client, token);
+    if (env.NODE_ENV !== "test") {
+      throw new AppError(
+        "Invitation storage is unavailable.",
+        503,
+        "INVITATION_STORAGE_UNAVAILABLE",
+      );
     }
 
-    for (const inv of memoryStore.invitations.values()) {
-      if (inv.token === token) {
-        const shop = memoryStore.shops.get(inv.shopId);
-        const expiresAt = new Date(inv.expiresAt);
-        const now = new Date();
-        const isExpired = expiresAt < now;
-        const isAccepted = Boolean(inv.acceptedAt);
-        const isRevoked = Boolean(inv.revokedAt);
-        const isValid = !isExpired && !isAccepted && !isRevoked;
-
-        return {
-          id: inv.id,
-          token: inv.token,
-          email: inv.email,
-          shopId: inv.shopId,
-          shopName: shop ? shop.name : "Girvii Pawnshop",
-          role: inv.role,
-          expiresAt: inv.expiresAt,
-          isValid,
-          isExpired,
-          isAccepted,
-        };
-      }
-    }
-
-    return null;
+    const tokenHash = hashInvitationToken(token);
+    const invitation = [...memoryStore.invitations.values()].find(
+      (record) => record.tokenHash === tokenHash,
+    );
+    if (!invitation) return null;
+    const shop = memoryStore.shops.get(invitation.shopId);
+    if (!shop?.isActive) return null;
+    const isExpired = Date.parse(invitation.expiresAt) <= Date.now();
+    const isAccepted = Boolean(invitation.acceptedAt);
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      shopId: invitation.shopId,
+      shopName: shop.name,
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+      isValid: !isExpired && !isAccepted && !invitation.revokedAt,
+      isExpired,
+      isAccepted,
+    };
   }
 
   async createInvitation(data: {
@@ -906,77 +855,70 @@ export class AuthRepository {
     invitedBy: string;
     expiresInHours?: number;
   }) {
-    const id = crypto.randomUUID();
-    const token = `inv_${crypto.randomUUID().replace(/-/g, "")}`;
-    const expiresAt = new Date(
-      Date.now() + (data.expiresInHours || 72) * 3600 * 1000,
-    ).toISOString();
-    const now = new Date().toISOString();
-
-    const db = getDatabase();
-    if (db) {
-      try {
-        await db.client`
-          INSERT INTO shop_invitations (id, shop_id, email, role, token, invited_by, expires_at, created_at)
-          VALUES (${id}, ${data.shopId}, ${data.email.toLowerCase()}, ${data.role}, ${token}, ${data.invitedBy}, ${expiresAt}, NOW())
-        `;
-      } catch {
-        // ignore
-      }
+    const database = getDatabase();
+    if (database) return createShopInvitation(database.client, data);
+    if (env.NODE_ENV !== "test") {
+      throw new AppError(
+        "Invitation storage is unavailable.",
+        503,
+        "INVITATION_STORAGE_UNAVAILABLE",
+      );
     }
 
+    const id = crypto.randomUUID();
+    const token = createInvitationToken();
+    const expiresAt = new Date(Date.now() + (data.expiresInHours ?? 72) * 3600_000).toISOString();
     memoryStore.invitations.set(id, {
       id,
       shopId: data.shopId,
       email: data.email.toLowerCase(),
       role: data.role,
-      token,
+      tokenHash: hashInvitationToken(token),
       invitedBy: data.invitedBy,
       expiresAt,
-      createdAt: now,
+      createdAt: new Date().toISOString(),
     });
-
     return { id, token, expiresAt };
   }
 
-  async acceptInvitation(token: string, userId: string) {
+  async acceptInvitation(token: string, userId: string, verifiedEmail: string) {
+    const database = getDatabase();
+    if (database) return acceptShopInvitation(database.client, token, userId, verifiedEmail);
+    if (env.NODE_ENV !== "test") {
+      throw new AppError(
+        "Invitation storage is unavailable.",
+        503,
+        "INVITATION_STORAGE_UNAVAILABLE",
+      );
+    }
     const invitation = await this.findInvitationByToken(token);
-    if (!invitation || !invitation.isValid) {
+    if (!invitation?.isValid || invitation.email.toLowerCase() !== verifiedEmail.toLowerCase()) {
       return null;
     }
 
-    const membershipId = crypto.randomUUID();
+    const record = memoryStore.invitations.get(invitation.id);
+    const user = memoryStore.users.get(userId);
     const now = new Date().toISOString();
-
-    const db = getDatabase();
-    if (db) {
-      try {
-        await db.client.begin(async (sql) => {
-          await sql`
-            UPDATE shop_invitations
-            SET accepted_at = NOW()
-            WHERE id = ${invitation.id}
-          `;
-          await sql`
-            INSERT INTO shop_memberships (id, shop_id, user_id, role, permissions, is_active, created_at, updated_at)
-            VALUES (${membershipId}, ${invitation.shopId}, ${userId}, ${invitation.role}, '["dashboard:read", "pawns:read"]'::jsonb, true, NOW(), NOW())
-          `;
-          await sql`
-            UPDATE users
-            SET access_status = 'approved', role = 'employee', updated_at = NOW()
-            WHERE id = ${userId}
-          `;
-        });
-      } catch {
-        // ignore
-      }
+    if (
+      !record ||
+      record.acceptedAt ||
+      record.revokedAt ||
+      Date.parse(record.expiresAt) <= Date.now()
+    )
+      return null;
+    if (!user?.isActive || user.accessStatus === "suspended" || user.accessStatus === "rejected") {
+      throw new ForbiddenError("This account cannot accept an invitation.");
+    }
+    if (
+      [...memoryStore.memberships.values()].some(
+        (member) => member.shopId === invitation.shopId && member.userId === userId,
+      )
+    ) {
+      throw new ConflictError("This account already has a membership for this shop.");
     }
 
-    const memoryInv = memoryStore.invitations.get(invitation.id);
-    if (memoryInv) {
-      memoryInv.acceptedAt = now;
-    }
-
+    const membershipId = crypto.randomUUID();
+    record.acceptedAt = now;
     memoryStore.memberships.set(membershipId, {
       id: membershipId,
       shopId: invitation.shopId,
@@ -987,14 +929,13 @@ export class AuthRepository {
       createdAt: now,
       updatedAt: now,
     });
-
-    // An invited employee joining an existing approved shop has their accessStatus set to approved
-    const user = memoryStore.users.get(userId);
-    if (user) {
-      user.accessStatus = "approved";
+    if (
+      user.role === "shop_owner" &&
+      (user.accessStatus === "draft" || user.accessStatus === "pending")
+    ) {
       user.role = "employee";
     }
-
+    user.accessStatus = "approved";
     return {
       success: true,
       shopId: invitation.shopId,
