@@ -1,14 +1,18 @@
 import crypto from "node:crypto";
 
 import type {
+  CustomerRecord,
   DemoCustomer,
   DemoPawnTicket,
   DemoSessionData,
   DemoWorkspaceData,
+  PawnDraft,
 } from "@girvii/contracts";
 
 // Standard sample dataset for the fictional Sri Lakshmi Pawn Brokers
-function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
+function createSeedWorkspaceData(shopId: string, createdAt: string): DemoWorkspaceData {
+  const sampleDate = (days: number) =>
+    new Date(Date.parse(createdAt) + days * 86_400_000).toISOString();
   const customers: DemoCustomer[] = [
     {
       id: `cust_demo_${shopId}_1`,
@@ -22,7 +26,7 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
       name: "Anitha Sundaram",
       phone: "+91 98765 43211",
       city: "Chennai",
-      activePawnCount: 1,
+      activePawnCount: 0,
     },
     {
       id: `cust_demo_${shopId}_3`,
@@ -45,8 +49,8 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
       principalAmount: 75000,
       monthlyInterestRate: 1.5,
       status: "active",
-      issueDate: "2026-10-05T10:30:00.000Z",
-      maturityDate: "2027-10-05T10:30:00.000Z",
+      issueDate: sampleDate(-4),
+      maturityDate: sampleDate(361),
     },
     {
       id: `ticket_demo_${shopId}_1002`,
@@ -59,8 +63,8 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
       principalAmount: 50000,
       monthlyInterestRate: 1.5,
       status: "active",
-      issueDate: "2026-10-25T14:15:00.000Z",
-      maturityDate: "2027-10-25T14:15:00.000Z",
+      issueDate: sampleDate(-2),
+      maturityDate: sampleDate(363),
     },
     {
       id: `ticket_demo_${shopId}_1003`,
@@ -73,8 +77,8 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
       principalAmount: 12000,
       monthlyInterestRate: 2.0,
       status: "settled",
-      issueDate: "2026-09-15T11:00:00.000Z",
-      maturityDate: "2027-09-15T11:00:00.000Z",
+      issueDate: sampleDate(-116),
+      maturityDate: sampleDate(249),
     },
   ];
 
@@ -88,6 +92,34 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
     },
     customers,
     pawnTickets,
+    dashboard: {
+      outstandingPrincipalPaise: 12_500_000,
+      pledgedItemCount: 2,
+      heldTicketIds: ["ticket_demo_" + shopId + "_1001", "ticket_demo_" + shopId + "_1002"],
+      payments: [
+        {
+          id: shopId + "_payment_1",
+          ticketNumber: "SLP-1001",
+          amountPaise: 112_500,
+          receivedAt: sampleDate(-1),
+          allocation: "interest",
+        },
+        {
+          id: shopId + "_payment_2",
+          ticketNumber: "SLP-1002",
+          amountPaise: 75_000,
+          receivedAt: sampleDate(-1),
+          allocation: "interest",
+        },
+        {
+          id: shopId + "_payment_3",
+          ticketNumber: "SLP-1003",
+          amountPaise: 2_622_000,
+          receivedAt: sampleDate(-3),
+          allocation: "settlement",
+        },
+      ],
+    },
     stats: {
       activeLoansCount: 2,
       totalPrincipalRupees: 125000,
@@ -98,7 +130,23 @@ function createSeedWorkspaceData(shopId: string): DemoWorkspaceData {
   };
 }
 
+function createDemoOperations(workspace: DemoWorkspaceData, createdAt: string) {
+  return {
+    customers: workspace.customers.map(({ id, name, phone, city }): CustomerRecord => ({
+      id,
+      name,
+      phone,
+      city,
+      address: "",
+      notes: "",
+      createdAt,
+    })),
+    drafts: [] as PawnDraft[],
+  };
+}
+
 interface StoredDemoSession {
+  operations: ReturnType<typeof createDemoOperations>;
   token: string;
   sessionId: string;
   shopId: string;
@@ -142,16 +190,19 @@ export class DemoService {
     const shopId = `demo_shop_${crypto.randomUUID().replace(/-/g, "")}`;
     const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(); // 2 hours TTL
 
+    const createdAt = new Date().toISOString();
+    const workspaceData = createSeedWorkspaceData(shopId, createdAt);
     const session: StoredDemoSession = {
+      operations: createDemoOperations(workspaceData, createdAt),
       token,
       sessionId,
       shopId,
       shopName: "Sri Lakshmi Pawn Brokers",
       shopCode: "SLP",
       userId,
-      workspaceData: createSeedWorkspaceData(shopId),
+      workspaceData,
       expiresAt,
-      createdAt: new Date().toISOString(),
+      createdAt,
     };
 
     this.sessions.set(token, session);
@@ -191,7 +242,8 @@ export class DemoService {
     if (!session) return null;
 
     // Reset isolated data for this visitor's session only
-    session.workspaceData = createSeedWorkspaceData(session.shopId);
+    session.workspaceData = createSeedWorkspaceData(session.shopId, session.createdAt);
+    session.operations = createDemoOperations(session.workspaceData, session.createdAt);
     return session.workspaceData;
   }
 
