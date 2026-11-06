@@ -38,3 +38,45 @@
   --destructive-foreground: 0 0% 100%;
   --radius: 0.625rem;
 }
+
+.workspace-theme {
+  --background: 220 23% 97.45%;
+  --foreground: 216 13.5% 14.5%;
+  --surface: 0 0% 100%;
+  --primary: 120 5.3% 14.9%;
+  --primary-foreground: 0 0% 100%;
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --secondary: 220 18% 95%;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: 221 13% 46%;
+  --accent: 130 20% 94%;
+  --accent-foreground: 149 27% 29%;
+  --border: 218 17% 91%;
+  --input: var(--border);
+  --ring: 142 18% 39%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --radius: 0.625rem;
+
+  /* Concrete color tokens for operational frontend */
+  --workspace-bg: #f7f8fa;
+  --workspace-surface: #ffffff;
+  --workspace-primary-text: #20242a;
+  --workspace-secondary-text: #667085;
+  --workspace-muted-text: #98a2b3;
+  --workspace-border: #e4e7ec;
+  --workspace-button: #242824;
+  --workspace-brand: #52765f;
+  --workspace-active-nav: #edf3ee;
+  --workspace-accent-text: #365d49;
+  --workspace-info: #2563eb;
+  --workspace-success: #15803d;
+  --workspace-warning: #d97706;
+  --workspace-error: #dc2626;
+  --workspace-chart-disbursed: #6482b5;
+  --workspace-quiet: #98a2b3;
+}
