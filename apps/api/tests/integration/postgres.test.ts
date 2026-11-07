@@ -313,4 +313,221 @@ describe.runIf(Boolean(testUrl))("PostgreSQL workspace", () => {
       .client`SELECT id FROM system_audit_log WHERE event::jsonb ->> 'requestId' = ${accessRequestId}`;
     expect(entries).toHaveLength(1);
   });
+
+  it("executes core financial operations against isolated PostgreSQL: issuance, balanced journals, repayments, idempotency, RLS, settlement and release", async () => {
+    // 1. Create a customer in Shop A
+    const custRes = await request(app)
+      .post(base(shopA) + "/customers")
+      .set(identity, "pg_owner_a")
+      .send({ name: "Financial PG Customer", phone: "+91 98401 99999", city: "Chennai" });
+    expect(custRes.status).toBe(201);
+    const customerId = custRes.body.data.id;
+
+    // 2. Create Pawn Draft with fractional rate (1.75% monthly) and manual reference
+    const draftRes = await request(app)
+      .post(base(shopA) + "/pawns")
+      .set(identity, "pg_owner_a")
+      .send({
+        customerId,
+        reference: "MANUAL-PG-001",
+        principalPaise: "105050", // ₹1,050.50
+        rate: "1.75",
+        ratePeriod: "monthly",
+        pledgeDate: "2026-01-01",
+        items: [
+          {
+            description: "22K Gold Ring",
+            category: "ring",
+            metal: "gold",
+            purity: "22K",
+            grossWeight: "4.500",
+            appraisedValuePaise: "150000",
+          },
+        ],
+      });
+    expect(draftRes.status).toBe(201);
+    const draftId = draftRes.body.data.id;
+    expect(draftRes.body.data.status).toBe("draft");
+
+    // 3. Issue Loan with Idempotency Key
+    const issueRes = await request(app)
+      .post(base(shopA) + "/pawns/" + draftId + "/issue")
+      .set(identity, "pg_owner_a")
+      .set("Idempotency-Key", "idemp-pg-issue-01")
+      .send({
+        maturityDate: "2026-12-31",
+        notes: "Gold verified and vaulted.",
+      });
+    expect(issueRes.status).toBe(201);
+    const loan = issueRes.body.data;
+    expect(loan.ticketReference).toBe("MANUAL-PG-001");
+    expect(loan.outstandingPrincipalPaise).toBe("105050");
+    expect(loan.status).toBe("active");
+
+    // 4. Verify balanced double-entry journal transaction for disbursement in PostgreSQL
+    const sql = scratch!.client;
+    const [disburseTx] = await sql<{ id: string; reference_type: string }[]>`
+      SELECT id, reference_type FROM journal_transactions
+      WHERE shop_id = ${shopA} AND reference_id = ${loan.id}
+    `;
+    expect(disburseTx).toBeDefined();
+    expect(disburseTx.reference_type).toBe("disbursement");
+
+    const disburseEntries = await sql<{ account_code: string; direction: string; amount_paise: string }[]>`
+      SELECT account_code, direction, amount_paise::text AS amount_paise
+      FROM journal_entries
+      WHERE shop_id = ${shopA} AND transaction_id = ${disburseTx.id}
+    `;
+    expect(disburseEntries).toHaveLength(2);
+    const debit = disburseEntries.find((e) => e.direction === "debit");
+    const credit = disburseEntries.find((e) => e.direction === "credit");
+    expect(debit).toMatchObject({ account_code: "loans_receivable", amount_paise: "105050" });
+    expect(credit).toMatchObject({ account_code: "cash", amount_paise: "105050" });
+
+    // 5. Verify RLS: Shop B cannot access Shop A's loan via API or direct SQL
+    const shopBApi = await request(app)
+      .get(base(shopB) + "/loans/" + loan.id)
+      .set(identity, "pg_owner_b");
+    expect(shopBApi.status).toBe(404);
+
+    const restrictedSql = restricted!.client;
+    await restrictedSql.begin(async (tx) => {
+      await tx`SELECT set_config('girvii.shop_id', ${shopB}, true)`;
+      const forbiddenLoan = await tx`SELECT id FROM pawn_loans WHERE id = ${loan.id}`;
+      expect(forbiddenLoan).toHaveLength(0);
+      const forbiddenJournals = await tx`SELECT id FROM journal_transactions WHERE id = ${disburseTx.id}`;
+      expect(forbiddenJournals).toHaveLength(0);
+    });
+
+    // 6. Query Live Quote: fractional rate half-up rounding
+    // 105,050 paise @ 1.75% monthly:
+    // 105,050 * 0.0175 = 1,838.375 paise -> rounds half-up to 1,838 paise
+    const quoteRes = await request(app)
+      .get(base(shopA) + "/loans/" + loan.id + "/quote")
+      .query({ asOfDate: "2026-01-31" }) // Day 30 -> 1 period
+      .set(identity, "pg_owner_a");
+    expect(quoteRes.status).toBe(200);
+    expect(quoteRes.body.data.totalStartedPeriods).toBe(1);
+    expect(quoteRes.body.data.totalAccruedInterestPaise).toBe("1838");
+    expect(quoteRes.body.data.outstandingInterestDuePaise).toBe("1838");
+    expect(quoteRes.body.data.totalPayablePaise).toBe("106888"); // 105,050 + 1,838
+
+    // 7. Post Repayment with Idempotency Key
+    const payRes = await request(app)
+      .post(base(shopA) + "/payments")
+      .set(identity, "pg_owner_a")
+      .set("Idempotency-Key", "idemp-pg-pay-01")
+      .send({
+        loanId: loan.id,
+        amountPaise: "50000", // ₹500.00
+        paymentMethod: "cash",
+        paymentDate: "2026-01-31",
+      });
+    expect(payRes.status).toBe(201);
+    const paymentId = payRes.body.data.id;
+
+    // Verify allocation in PostgreSQL: interest first (1,838 paise to interest, 48,162 paise to principal)
+    const [alloc] = await sql<{ principal_paid_paise: string; interest_paid_paise: string }[]>`
+      SELECT principal_paid_paise::text, interest_paid_paise::text
+      FROM pawn_payment_allocations
+      WHERE shop_id = ${shopA} AND payment_id = ${paymentId}
+    `;
+    expect(alloc.interest_paid_paise).toBe("1838");
+    expect(alloc.principal_paid_paise).toBe("48162");
+
+    // Verify journal entries for repayment: Debit cash ₹500, Credit loans_receivable ₹481.62 + interest_income ₹18.38
+    const [repayTx] = await sql<{ id: string }[]>`
+      SELECT id FROM journal_transactions
+      WHERE shop_id = ${shopA} AND reference_id = ${paymentId}
+    `;
+    const repayEntries = await sql<{ account_code: string; direction: string; amount_paise: string }[]>`
+      SELECT account_code, direction, amount_paise::text AS amount_paise
+      FROM journal_entries
+      WHERE shop_id = ${shopA} AND transaction_id = ${repayTx.id}
+    `;
+    const totalDebit = repayEntries
+      .filter((e) => e.direction === "debit")
+      .reduce((sum, e) => sum + BigInt(e.amount_paise), 0n);
+    const totalCredit = repayEntries
+      .filter((e) => e.direction === "credit")
+      .reduce((sum, e) => sum + BigInt(e.amount_paise), 0n);
+    expect(totalDebit).toBe(totalCredit); // Balanced!
+    expect(totalDebit).toBe(50000n);
+
+    // 8. Replay payment with same Idempotency-Key returns cached response without duplicate entries
+    const replayPay = await request(app)
+      .post(base(shopA) + "/payments")
+      .set(identity, "pg_owner_a")
+      .set("Idempotency-Key", "idemp-pg-pay-01")
+      .send({
+        loanId: loan.id,
+        amountPaise: "50000",
+        paymentMethod: "cash",
+        paymentDate: "2026-01-31",
+      });
+    expect(replayPay.status).toBe(201);
+    expect(replayPay.body.data.id).toBe(paymentId);
+
+    // Check no duplicate journal transactions created
+    const allRepayTxs = await sql<{ id: string }[]>`
+      SELECT id FROM journal_transactions WHERE shop_id = ${shopA} AND reference_id = ${paymentId}
+    `;
+    expect(allRepayTxs).toHaveLength(1);
+
+    // 9. Premature settlement rejected
+    const earlySettle = await request(app)
+      .post(base(shopA) + "/loans/" + loan.id + "/settle")
+      .set(identity, "pg_owner_a")
+      .send({ notes: "Attempt early settle" });
+    expect(earlySettle.status).toBe(422);
+
+    // 10. Pay remaining principal (105,050 - 48,162 = 56,888 paise)
+    const clearRes = await request(app)
+      .post(base(shopA) + "/payments")
+      .set(identity, "pg_owner_a")
+      .send({
+        loanId: loan.id,
+        amountPaise: "56888",
+        paymentMethod: "cash",
+        paymentDate: "2026-01-31",
+      });
+    expect(clearRes.status).toBe(201);
+
+    // 11. Settlement now succeeds
+    const settleRes = await request(app)
+      .post(base(shopA) + "/loans/" + loan.id + "/settle")
+      .set(identity, "pg_owner_a")
+      .send({ notes: "Settled in PostgreSQL" });
+    expect(settleRes.status).toBe(200);
+    expect(settleRes.body.data.status).toBe("settled");
+
+    // 12. Release collateral
+    const [collateral] = await sql<{ id: string }[]>`
+      SELECT id FROM collateral_items WHERE shop_id = ${shopA} AND loan_id = ${loan.id}
+    `;
+    expect(collateral).toBeDefined();
+
+    const releaseRes = await request(app)
+      .post(base(shopA) + "/loans/" + loan.id + "/release-collateral")
+      .set(identity, "pg_owner_a")
+      .send({
+        itemIds: [collateral.id],
+        recipientName: "Customer Owner",
+        acknowledgmentConfirmed: true,
+      });
+    expect(releaseRes.status).toBe(200);
+    expect(releaseRes.body.data.success).toBe(true);
+
+    const [updatedItem] = await sql<{ custody_status: string }[]>`
+      SELECT custody_status FROM collateral_items WHERE id = ${collateral.id}
+    `;
+    expect(updatedItem.custody_status).toBe("released");
+
+    // 13. Historical drafts and payment records integrity
+    const [originalDraft] = await sql<{ status: string; reference: string }[]>`
+      SELECT status, reference FROM pawn_drafts WHERE id = ${draftId}
+    `;
+    expect(originalDraft.reference).toBe("MANUAL-PG-001");
+    expect(originalDraft.status).toBe("issued");
+  });
 });
