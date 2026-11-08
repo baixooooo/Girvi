@@ -22,7 +22,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "db:generate": "tsc -b && drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsc -b && drizzle-kit migrate",
     "db:push": "tsc -b && drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },
