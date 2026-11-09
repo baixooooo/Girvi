@@ -10,11 +10,15 @@ import type {
 } from "@girvii/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   Bell,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  CreditCard,
+  FileText,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -22,7 +26,9 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldCheck,
   Store,
+  UserCheck,
   UserRound,
   X,
 } from "lucide-react";
@@ -844,6 +850,55 @@ const notificationTime = new Intl.DateTimeFormat("en-IN", {
   minute: "2-digit",
 });
 
+function NotificationIcon({ kind }: { kind: string }) {
+  switch (kind) {
+    case "pawn_loan_issued":
+      return <FileText size={16} className="text-primary shrink-0" />;
+    case "pawn_payment_received":
+      return <CreditCard size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;
+    case "pawn_loan_settled":
+      return <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;
+    case "pawn_collateral_released":
+      return <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />;
+    case "pawn_inactivity_review_required":
+      return <AlertCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />;
+    case "team_joined":
+    case "team_member_joined":
+      return <UserCheck size={16} className="text-primary shrink-0" />;
+    default:
+      return <Bell size={16} className="text-muted-foreground shrink-0" />;
+  }
+}
+
+function formatRelativeTime(dateStr: string): string {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return notificationTime.format(new Date(dateStr));
+}
+
+function NotificationSkeletons() {
+  return (
+    <div className="space-y-3 p-3">
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="flex items-start gap-2.5 animate-pulse">
+          <div className="h-7 w-7 rounded-full bg-muted shrink-0" />
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="h-3.5 w-3/4 rounded bg-muted" />
+            <div className="h-3 w-1/2 rounded bg-muted/60" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function NotificationMenu({ context }: { context: WorkspaceContext }) {
   const { shop, user, demo } = context;
   const client = useQueryClient();
@@ -851,9 +906,10 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
   const feed = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => getRecords<NotificationFeed>(shop.shopId, "notifications", signal),
-    retry: false,
+    retry: 2,
     refetchOnWindowFocus: true,
-    staleTime: 30_000,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
   });
   const read = useMutation({
     mutationFn: (id?: string) =>
@@ -867,7 +923,6 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
     onError: () => toast.error("Could not update notifications."),
   });
   const count = feed.data?.unreadCount ?? 0;
-  const teamLink = can(shop, "employees:read") && !demo;
   return (
     <Popover
       label={count > 0 ? "Notifications, " + count + " unread" : "Notifications"}
@@ -890,12 +945,20 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
       {(close) => (
         <section aria-label="Notifications">
           <div className="border-border flex min-h-10 items-center justify-between gap-2 border-b px-3">
-            <h2 className="text-sm font-bold">Notifications</h2>
-            {count > 0 && !demo && (
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold">Notifications</h2>
+              {count > 0 && (
+                <span className="bg-muted px-1.5 py-0.5 rounded text-[10px] font-bold text-muted-foreground">
+                  {count} unread
+                </span>
+              )}
+            </div>
+            {count > 0 && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="text-xs h-7 px-2"
                 disabled={read.isPending}
                 onClick={() => read.mutate(undefined)}
               >
@@ -904,9 +967,7 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
             )}
           </div>
           {feed.isPending ? (
-            <p role="status" className="text-muted-foreground p-5 text-sm">
-              Loading notifications…
-            </p>
+            <NotificationSkeletons />
           ) : feed.isError ? (
             <WorkspaceState
               icon={Bell}
@@ -919,40 +980,55 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
                 <li
                   key={item.id}
                   className={cn(
-                    "flex items-center justify-between gap-2 px-3 py-2.5 transition-colors",
-                    !item.readAt && "bg-accent/60",
+                    "flex items-start justify-between gap-2.5 px-3 py-2.5 transition-colors",
+                    !item.readAt ? "bg-accent/50 hover:bg-accent/70" : "hover:bg-muted/40",
                   )}
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">
-                      {teamLink ? (
-                        <Link
-                          to={shopPath(shop.shopId, "team")}
-                          onClick={close}
-                          className="hover:underline"
-                        >
-                          Team invitation accepted
-                        </Link>
-                      ) : (
-                        "Team invitation accepted"
-                      )}
-                    </p>
-                    <p className="text-muted-foreground mt-1 text-xs">
+                  <div className="mt-0.5">
+                    <NotificationIcon kind={item.kind} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    {item.navigationPath ? (
+                      <Link
+                        to={shopPath(shop.shopId, item.navigationPath)}
+                        onClick={() => {
+                          if (!item.readAt) read.mutate(item.id);
+                          close();
+                        }}
+                        className="text-sm font-semibold hover:underline block truncate text-foreground"
+                      >
+                        {item.title || "Notification"}
+                      </Link>
+                    ) : (
+                      <p className="text-sm font-semibold truncate text-foreground">
+                        {item.title || "Notification"}
+                      </p>
+                    )}
+                    {item.message && (
+                      <p className="text-muted-foreground text-xs line-clamp-2 mt-0.5 leading-relaxed">
+                        {item.message}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground/80 mt-1 text-[11px] flex items-center gap-1.5">
                       <time dateTime={item.createdAt}>
-                        {notificationTime.format(new Date(item.createdAt))}
+                        {formatRelativeTime(item.createdAt)}
                       </time>
-                      {!item.readAt && " · Unread"}
+                      {!item.readAt && (
+                        <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-medium bg-primary/10 text-primary">
+                          New
+                        </span>
+                      )}
                     </p>
                   </div>
                   {!item.readAt && (
                     <button
                       type="button"
-                      aria-label="Mark invitation notification as read"
-                      className={iconButton}
+                      aria-label="Mark notification as read"
+                      className={cn(iconButton, "h-7 w-7 mt-0.5 text-muted-foreground hover:text-foreground")}
                       disabled={read.isPending}
                       onClick={() => read.mutate(item.id)}
                     >
-                      <Check size={16} aria-hidden="true" />
+                      <Check size={14} aria-hidden="true" />
                     </button>
                   )}
                 </li>
