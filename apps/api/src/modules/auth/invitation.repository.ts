@@ -112,8 +112,8 @@ export async function acceptShopInvitation(
       updated_at = now() WHERE id = ${userId}`;
     await sql`SELECT set_config('girvii.shop_id', ${invitation.shopId}, true),
       set_config('girvii.user_id', ${invitation.invitedBy}, true)`;
-    await sql`INSERT INTO workspace_notifications (shop_id, user_id, kind)
-      VALUES (${invitation.shopId}, ${invitation.invitedBy}, 'team_joined')`;
+    await sql`INSERT INTO workspace_notifications (shop_id, user_id, kind, title, message, navigation_path)
+      VALUES (${invitation.shopId}, ${invitation.invitedBy}, 'team_joined', 'Team member joined', 'A new team member accepted the invitation.', 'team')`;
     return {
       success: true,
       shopId: invitation.shopId,
