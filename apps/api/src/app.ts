@@ -12,6 +12,7 @@ import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter, invitationsRouter } from "./modules/auth/auth.routes.js";
 import { demoRouter } from "./modules/demo/demo.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
+import { jobsRouter } from "./modules/jobs/jobs.routes.js";
 import { onboardingRouter } from "./modules/onboarding/onboarding.routes.js";
 import { operationsRouter } from "./modules/operations/operations.routes.js";
 
@@ -21,10 +22,44 @@ export function createApp(): Application {
   // Security headers
   app.use(helmet());
 
+  // Allowed CORS origins: supports comma-separated list, wildcards (*.vercel.app), and dev localhost
+  const allowedOrigins = env.CORS_ORIGIN.split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   // CORS
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: (origin, callback) => {
+        // Allow requests with no origin (e.g. mobile apps, curl, Render health checks)
+        if (!origin) return callback(null, true);
+
+        if (allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+
+        // Check wildcard origins, e.g. https://*.vercel.app
+        const matchesWildcard = allowedOrigins.some((allowed) => {
+          if (allowed.includes("*")) {
+            const pattern = new RegExp(
+              "^" + allowed.replace(/\./g, "\\.").replace(/\*/g, ".*") + "$",
+            );
+            return pattern.test(origin);
+          }
+          return false;
+        });
+
+        if (matchesWildcard) {
+          return callback(null, true);
+        }
+
+        // In non-production, allow any localhost origin
+        if (env.NODE_ENV !== "production" && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
+          return callback(null, true);
+        }
+
+        return callback(new Error(`CORS origin not allowed: ${origin}`));
+      },
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: [
@@ -35,6 +70,7 @@ export function createApp(): Application {
         "X-Test-Clerk-User-Id",
         "X-Test-Email",
         "X-Test-Role",
+        "X-Shop-Id",
       ],
     }),
   );
@@ -61,6 +97,7 @@ export function createApp(): Application {
   app.use("/onboarding", onboardingRouter);
   app.use("/api/v1/admin", adminRouter);
   app.use("/api/v1/demo", demoRouter);
+  app.use("/api/v1/jobs", jobsRouter);
   app.use("/api/v1/shops/:shopId", operationsRouter);
 
   // 404 Handler
