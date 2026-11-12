@@ -1,8 +1,12 @@
 import {
   customerInput,
+  issueLoanInput,
   operationsListQuery,
   pawnDraftInput,
   type PermissionCode,
+  postPaymentInput,
+  releaseCollateralInput,
+  settleLoanInput,
   shopSettingsInput,
 } from "@girvii/contracts";
 import { type NextFunction, type Request, type Response, Router } from "express";
@@ -134,6 +138,84 @@ operationsRouter.post(
   ...operation(
     "pawns:create",
     (scope, req) => records.createPawn(scope, parse(pawnDraftInput, req.body)),
+    201,
+  ),
+);
+
+operationsRouter.post(
+  "/pawns/:id/issue",
+  ...operation(
+    "pawns:create",
+    (scope, req) => {
+      const parsed = parse(issueLoanInput, { ...req.body, pawnDraftId: req.params.id });
+      const idempotencyKey = req.header("Idempotency-Key") || undefined;
+      return records.issueLoan(scope, parsed, idempotencyKey);
+    },
+    201,
+  ),
+);
+
+operationsRouter.get(
+  "/loans/:id",
+  ...operation("pawns:read", (scope, req) => records.getLoan(scope, req.params.id ?? "")),
+);
+
+operationsRouter.get(
+  "/loans/:id/quote",
+  ...operation("pawns:read", (scope, req) =>
+    records.getLoanQuote(
+      scope,
+      req.params.id ?? "",
+      typeof req.query.asOfDate === "string" ? req.query.asOfDate : undefined,
+    ),
+  ),
+);
+
+operationsRouter.post(
+  "/loans/:id/settle",
+  ...operation("pawns:update", (scope, req) => {
+    const parsed = parse(settleLoanInput, req.body);
+    const idempotencyKey = req.header("Idempotency-Key") || undefined;
+    return records.settleLoan(scope, req.params.id ?? "", parsed, idempotencyKey);
+  }),
+);
+
+operationsRouter.post(
+  "/loans/:id/release-collateral",
+  ...operation("inventory:release", (scope, req) => {
+    const parsed = parse(releaseCollateralInput, req.body);
+    const idempotencyKey = req.header("Idempotency-Key") || undefined;
+    return records.releaseCollateral(scope, req.params.id ?? "", parsed, idempotencyKey);
+  }),
+);
+
+operationsRouter.get(
+  "/inventory",
+  ...operation("inventory:read", (scope, req) =>
+    records.listInventory(scope, {
+      ...parse(operationsListQuery, req.query),
+      metal: typeof req.query.metal === "string" ? req.query.metal : undefined,
+      category: typeof req.query.category === "string" ? req.query.category : undefined,
+    }),
+  ),
+);
+
+operationsRouter.get(
+  "/payments",
+  ...operation("payments:read", (scope, req) =>
+    records.listPayments(scope, parse(operationsListQuery, req.query)),
+  ),
+);
+
+operationsRouter.post(
+  "/payments",
+  ...operation(
+    "payments:create",
+    (scope, req) => {
+      const parsed = parse(postPaymentInput, req.body);
+      const idempotencyKey = req.header("Idempotency-Key") || undefined;
+      return records.createPayment(scope, parsed, idempotencyKey);
+    },
     201,
   ),
 );
