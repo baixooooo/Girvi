@@ -7,6 +7,9 @@ import type {
   DemoSessionData,
   DemoWorkspaceData,
   PawnDraft,
+  PawnLoanRecord,
+  PaymentRecord,
+  WorkspaceNotification,
 } from "@girvii/contracts";
 
 // Standard sample dataset for the fictional Sri Lakshmi Pawn Brokers
@@ -136,12 +139,29 @@ function createDemoOperations(workspace: DemoWorkspaceData, createdAt: string) {
       id,
       name,
       phone,
+      alternatePhone: "",
       city,
       address: "",
+      state: "",
+      pincode: "",
+      dateOfBirth: "",
       notes: "",
+      photoUrl: "",
+      identityType: "",
+      identityNumberLast4: "",
       createdAt,
     })),
     drafts: [] as PawnDraft[],
+    payments: [] as PaymentRecord[],
+    loans: [] as PawnLoanRecord[],
+    allocations: [] as Array<{
+      loanId: string;
+      principalPaidPaise: bigint;
+      interestPaidPaise: bigint;
+      paymentDate: string;
+    }>,
+    idempotencyKeys: {} as Record<string, { hash: string; statusCode: number; response: unknown }>,
+    notifications: [] as WorkspaceNotification[],
   };
 }
 
