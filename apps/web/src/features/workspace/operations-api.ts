@@ -28,9 +28,10 @@ export async function listRecords<T>(
   page: number,
   signal?: AbortSignal,
   customerId?: string,
+  extraParams?: Record<string, string | undefined>,
 ) {
   const response = await apiClient.get<{ data: OperationsPage<T> }>(recordsPath(shopId, resource), {
-    params: { q, page, customerId },
+    params: { q, page, customerId, ...extraParams },
     signal,
   });
   return response.data.data;
