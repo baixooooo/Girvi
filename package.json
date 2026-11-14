@@ -14,6 +14,7 @@
     "typecheck": "turbo typecheck",
     "test": "turbo test",
     "test:coverage": "turbo test:coverage",
+    "db:migrate": "pnpm --filter @girvii/database db:migrate",
     "clean": "turbo clean && rimraf **/node_modules **/.turbo **/dist **/coverage",
     "prepare": "husky"
   },
