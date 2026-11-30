@@ -21,6 +21,7 @@ import {
   Package,
   Phone,
   Plus,
+  Printer,
   Search,
   ShieldAlert,
   Trash2,
@@ -40,6 +41,7 @@ import { apiClient } from "../../lib/api-client.js";
 import { cn } from "../../lib/utils.js";
 import { useWorkspace } from "./app-layout.js";
 import { getRecords, listRecords, recordsPath, useDebounced } from "./operations-api.js";
+import { PrintablePawnTicketDialog } from "./printable-documents.js";
 import { RecordPaymentDialog } from "./repayment-dialog.js";
 import { can, shopPath } from "./workspace-navigation.js";
 import {
@@ -201,7 +203,11 @@ export function CustomersPage() {
       />
       <section className={panel} aria-label="Customer records">
         <div className="p-4 sm:p-5">
-          <SearchInput value={search} setValue={setSearch} label="Search customers by name, phone or city..." />
+          <SearchInput
+            value={search}
+            setValue={setSearch}
+            label="Search customers by name, phone or city..."
+          />
         </div>
         {query.isPending ? (
           <div className="p-5">
@@ -227,29 +233,32 @@ export function CustomersPage() {
                       <img
                         src={customer.photoUrl}
                         alt={customer.name}
-                        className="h-9 w-9 rounded-full object-cover border border-border shrink-0"
+                        className="border-border h-9 w-9 shrink-0 rounded-full border object-cover"
                       />
                     ) : (
-                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15 text-accent-foreground font-bold text-xs shrink-0">
+                      <div className="bg-accent/15 text-accent-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold">
                         {customer.name.slice(0, 2).toUpperCase()}
                       </div>
                     )}
                     <div>
                       <Link
                         to={shopPath(shop.shopId, "customers/" + customer.id)}
-                        className="font-bold text-foreground hover:underline"
+                        className="text-foreground font-bold hover:underline"
                       >
                         {customer.name}
                       </Link>
                       {customer.identityType && (
-                        <div className="text-[11px] text-muted-foreground uppercase tracking-wider">
-                          {customer.identityType} {customer.identityNumberLast4 ? `••••${customer.identityNumberLast4}` : ""}
+                        <div className="text-muted-foreground text-[11px] uppercase tracking-wider">
+                          {customer.identityType}{" "}
+                          {customer.identityNumberLast4
+                            ? `••••${customer.identityNumberLast4}`
+                            : ""}
                         </div>
                       )}
                     </div>
                   </div>
                 </td>
-                <td className="whitespace-nowrap tabular-nums text-foreground font-medium">
+                <td className="text-foreground whitespace-nowrap font-medium tabular-nums">
                   {customer.phone || customer.alternatePhone || "—"}
                 </td>
                 <td>
@@ -262,7 +271,7 @@ export function CustomersPage() {
                     "—"
                   )}
                 </td>
-                <td className="whitespace-nowrap text-xs text-muted-foreground">
+                <td className="text-muted-foreground whitespace-nowrap text-xs">
                   {dayLabel.format(new Date(customer.createdAt))}
                 </td>
               </tr>
@@ -285,7 +294,9 @@ export function CustomerPage() {
   const { customerId } = useParams();
   const { shop, allowed } = useWorkspace("customers:read");
   const query = useRecord<CustomerDetailRecord>("customers", customerId, allowed);
-  const [activeTab, setActiveTab] = useState<"tickets" | "collateral" | "payments" | "overview">("tickets");
+  const [activeTab, setActiveTab] = useState<"tickets" | "collateral" | "payments" | "overview">(
+    "tickets",
+  );
 
   if (!allowed) return <Denied />;
   if (query.isPending) return <LoadingState label="Loading customer profile" />;
@@ -300,43 +311,43 @@ export function CustomerPage() {
   return (
     <div className="space-y-6">
       {/* Customer Hero Card */}
-      <section className={cn(panel, "p-6 sm:p-7 relative overflow-hidden")}>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+      <section className={cn(panel, "relative overflow-hidden p-6 sm:p-7")}>
+        <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             {customer.photoUrl ? (
               <img
                 src={customer.photoUrl}
                 alt={customer.name}
-                className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover border-2 border-border shadow-xs shrink-0"
+                className="border-border shadow-xs h-16 w-16 shrink-0 rounded-2xl border-2 object-cover sm:h-20 sm:w-20"
               />
             ) : (
-              <div className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-accent/20 text-accent-foreground font-extrabold text-2xl shrink-0">
+              <div className="bg-accent/20 text-accent-foreground flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-extrabold sm:h-20 sm:w-20">
                 {customer.name.slice(0, 2).toUpperCase()}
               </div>
             )}
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
+                <h1 className="text-foreground text-2xl font-extrabold tracking-tight sm:text-3xl">
                   {customer.name}
                 </h1>
-                <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-xs font-semibold">
+                <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                   Active Patron
                 </span>
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 {customer.phone && (
-                  <span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-foreground">
-                    <Phone className="h-3.5 w-3.5 text-muted-foreground" /> {customer.phone}
+                  <span className="text-foreground inline-flex items-center gap-1.5 font-medium tabular-nums">
+                    <Phone className="text-muted-foreground h-3.5 w-3.5" /> {customer.phone}
                   </span>
                 )}
                 {customer.alternatePhone && (
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-muted-foreground text-xs tabular-nums">
                     Alt: {customer.alternatePhone}
                   </span>
                 )}
                 {(customer.city || customer.state) && (
                   <span className="inline-flex items-center gap-1 text-xs">
-                    <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                    <MapPin className="text-muted-foreground h-3.5 w-3.5" />
                     {customer.city}
                     {customer.state ? `, ${customer.state}` : ""}
                     {customer.pincode ? ` - ${customer.pincode}` : ""}
@@ -346,11 +357,11 @@ export function CustomerPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
             {can(shop, "pawns:create") && (
               <Link
                 to={shopPath(shop.shopId, `pawns/new?customerId=${customer.id}`)}
-                className={buttonVariants({ className: "h-[44px] gap-2 flex-1 sm:flex-initial" })}
+                className={buttonVariants({ className: "h-[44px] flex-1 gap-2 sm:flex-initial" })}
               >
                 <Plus className="h-4 w-4" /> New pawn ticket
               </Link>
@@ -358,7 +369,10 @@ export function CustomerPage() {
             {can(shop, "customers:update") && (
               <Link
                 to={shopPath(shop.shopId, `customers/${customer.id}/edit`)}
-                className={buttonVariants({ variant: "outline", className: "h-[44px] bg-surface flex-1 sm:flex-initial" })}
+                className={buttonVariants({
+                  variant: "outline",
+                  className: "bg-surface h-[44px] flex-1 sm:flex-initial",
+                })}
               >
                 Edit customer
               </Link>
@@ -367,39 +381,39 @@ export function CustomerPage() {
         </div>
 
         {/* Financial Highlights */}
-        <div className="mt-6 pt-6 border-t border-border grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-border bg-background/50 p-4">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+        <div className="border-border mt-6 grid grid-cols-2 gap-4 border-t pt-6 sm:grid-cols-4">
+          <div className="border-border bg-background/50 rounded-xl border p-4">
+            <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               Active Tickets
             </span>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+            <div className="text-foreground mt-1 text-2xl font-bold tabular-nums">
               {customer.activeTicketCount ?? pawnTickets.length}
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-background/50 p-4">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          <div className="border-border bg-background/50 rounded-xl border p-4">
+            <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               Total Principal
             </span>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+            <div className="text-foreground mt-1 text-2xl font-bold tabular-nums">
               {formatINR(totalPrincipal / 100)}
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-background/50 p-4">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          <div className="border-border bg-background/50 rounded-xl border p-4">
+            <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               Pledged Collateral
             </span>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+            <div className="text-foreground mt-1 text-2xl font-bold tabular-nums">
               {collateralItems.length} {collateralItems.length === 1 ? "item" : "items"}
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-background/50 p-4">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          <div className="border-border bg-background/50 rounded-xl border p-4">
+            <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
               Repayments Logged
             </span>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+            <div className="text-foreground mt-1 text-2xl font-bold tabular-nums">
               {payments.length}
             </div>
           </div>
@@ -407,7 +421,7 @@ export function CustomerPage() {
       </section>
 
       {/* Tabs navigation */}
-      <div className="flex border-b border-border gap-2">
+      <div className="border-border flex gap-2 border-b">
         {(
           [
             { id: "tickets", label: `Active Tickets (${pawnTickets.length})` },
@@ -421,10 +435,10 @@ export function CustomerPage() {
             type="button"
             onClick={() => setActiveTab(tab.id)}
             className={cn(
-              "px-4 py-2.5 text-sm font-semibold transition-all border-b-2 -mb-px",
+              "-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition-all",
               activeTab === tab.id
                 ? "border-foreground text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                : "text-muted-foreground hover:text-foreground border-transparent",
             )}
           >
             {tab.label}
@@ -452,7 +466,7 @@ export function CustomerPage() {
                   <td>
                     <Link
                       to={shopPath(shop.shopId, `pawns/${ticket.id}`)}
-                      className="font-bold text-foreground hover:underline"
+                      className="text-foreground font-bold hover:underline"
                     >
                       {ticket.reference}
                     </Link>
@@ -462,17 +476,25 @@ export function CustomerPage() {
                       ? ticket.items[0]?.description
                       : `${ticket.items.length} items`}
                   </td>
-                  <td className="text-right tabular-nums font-semibold text-foreground">
+                  <td className="text-foreground text-right font-semibold tabular-nums">
                     {formatINR(Number(ticket.principalPaise) / 100)}
                   </td>
-                  <td className="text-xs text-muted-foreground">
+                  <td className="text-muted-foreground text-xs">
                     {ticket.rate}% {ticket.ratePeriod}
                   </td>
-                  <td className="text-xs text-muted-foreground whitespace-nowrap">
+                  <td className="text-muted-foreground whitespace-nowrap text-xs">
                     {dayLabel.format(new Date(ticket.pledgeDate))}
                   </td>
                   <td>
-                    <StatusBadge status="draft" />
+                    <StatusBadge
+                      status={
+                        ticket.status === "settled" || ticket.status === "closed"
+                          ? ticket.status
+                          : ticket.status === "issued" || ticket.issuedLoanId
+                            ? "active"
+                            : ticket.status || "draft"
+                      }
+                    />
                   </td>
                 </tr>
               ))}
@@ -520,17 +542,17 @@ export function CustomerPage() {
                         <img
                           src={item.photos[0]}
                           alt={item.description}
-                          className="h-10 w-10 rounded-lg object-cover border border-border shrink-0"
+                          className="border-border h-10 w-10 shrink-0 rounded-lg border object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground shrink-0">
+                        <div className="bg-muted text-muted-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
                           <ImageIcon className="h-5 w-5" />
                         </div>
                       )}
                       <div>
-                        <div className="font-semibold text-foreground">{item.description}</div>
+                        <div className="text-foreground font-semibold">{item.description}</div>
                         {item.category && item.category !== "other" && (
-                          <div className="text-[11px] text-muted-foreground capitalize">
+                          <div className="text-muted-foreground text-[11px] capitalize">
                             {item.category}
                           </div>
                         )}
@@ -540,27 +562,27 @@ export function CustomerPage() {
                   <td>
                     <Link
                       to={shopPath(shop.shopId, `pawns/${item.pawnDraftId}`)}
-                      className="font-medium text-foreground hover:underline"
+                      className="text-foreground font-medium hover:underline"
                     >
                       {item.reference}
                     </Link>
                   </td>
                   <td>
                     <div className="flex items-center gap-1.5">
-                      <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                      <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                         {item.metal}
                       </span>
-                      <span className="text-xs text-muted-foreground">{item.purity}</span>
+                      <span className="text-muted-foreground text-xs">{item.purity}</span>
                     </div>
                   </td>
-                  <td className="text-right tabular-nums font-semibold">
+                  <td className="text-right font-semibold tabular-nums">
                     {item.grossWeight ? `${item.grossWeight} g` : "—"}
                     {item.netWeight ? ` (${item.netWeight} g net)` : ""}
                   </td>
-                  <td className="text-xs text-muted-foreground">
+                  <td className="text-muted-foreground text-xs">
                     {item.storageReference || "Main Safe"}
                   </td>
-                  <td className="text-xs text-muted-foreground max-w-xs truncate">
+                  <td className="text-muted-foreground max-w-xs truncate text-xs">
                     {item.conditionNotes || "—"}
                   </td>
                 </tr>
@@ -593,20 +615,20 @@ export function CustomerPage() {
             >
               {payments.map((p) => (
                 <tr key={p.id}>
-                  <td className="font-semibold text-foreground">{p.ticketReference}</td>
-                  <td className="text-xs text-muted-foreground whitespace-nowrap">
+                  <td className="text-foreground font-semibold">{p.ticketReference}</td>
+                  <td className="text-muted-foreground whitespace-nowrap text-xs">
                     {dayLabel.format(new Date(p.paymentDate || p.createdAt))}
                   </td>
                   <td>
-                    <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                    <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                       {p.paymentMethod}
                     </span>
                   </td>
-                  <td className="text-xs text-muted-foreground tabular-nums">
+                  <td className="text-muted-foreground text-xs tabular-nums">
                     {p.transactionReference || "—"}
                   </td>
-                  <td className="text-xs text-muted-foreground">{p.notes || "—"}</td>
-                  <td className="text-right tabular-nums font-semibold text-foreground">
+                  <td className="text-muted-foreground text-xs">{p.notes || "—"}</td>
+                  <td className="text-foreground text-right font-semibold tabular-nums">
                     {formatINR(Number(p.amountPaise) / 100)}
                   </td>
                 </tr>
@@ -624,9 +646,11 @@ export function CustomerPage() {
 
       {/* Tab 4: Overview & Notes */}
       {activeTab === "overview" && (
-        <section className={cn(panel, "p-6 space-y-6")}>
+        <section className={cn(panel, "space-y-6 p-6")}>
           <div>
-            <h2 className="text-[17px] font-bold text-foreground mb-4">Contact & Identity Details</h2>
+            <h2 className="text-foreground mb-4 text-[17px] font-bold">
+              Contact & Identity Details
+            </h2>
             <dl className="grid gap-5 sm:grid-cols-2 md:grid-cols-3">
               {[
                 ["Primary Mobile", customer.phone],
@@ -644,17 +668,19 @@ export function CustomerPage() {
                 ],
                 ["Customer Since", dayLabel.format(new Date(customer.createdAt))],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-border bg-background/50 p-3.5">
-                  <dt className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">{label}</dt>
-                  <dd className="mt-1 text-[15px] font-medium text-foreground">{value || "—"}</dd>
+                <div key={label} className="border-border bg-background/50 rounded-xl border p-3.5">
+                  <dt className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
+                    {label}
+                  </dt>
+                  <dd className="text-foreground mt-1 text-[15px] font-medium">{value || "—"}</dd>
                 </div>
               ))}
             </dl>
           </div>
 
-          <div className="border-t border-border pt-5">
-            <h3 className="text-sm font-bold text-foreground mb-2">Customer Notes</h3>
-            <p className="text-sm text-foreground bg-background/50 rounded-xl border border-border p-4 whitespace-pre-wrap leading-relaxed">
+          <div className="border-border border-t pt-5">
+            <h3 className="text-foreground mb-2 text-sm font-bold">Customer Notes</h3>
+            <p className="text-foreground bg-background/50 border-border whitespace-pre-wrap rounded-xl border p-4 text-sm leading-relaxed">
               {customer.notes || "No notes recorded for this customer."}
             </p>
           </div>
@@ -703,13 +729,13 @@ function InputLabel({
   return (
     <div>
       <div ref={scope}>
-        <label htmlFor={name} className="mb-1.5 block text-[14px] font-medium text-foreground">
+        <label htmlFor={name} className="text-foreground mb-1.5 block text-[14px] font-medium">
           {label}
         </label>
         {children(error ? id : undefined)}
       </div>
       {error && (
-        <p className="text-[#DC2626] mt-1.5 text-[13px] font-medium" id={id}>
+        <p className="mt-1.5 text-[13px] font-medium text-[#DC2626]" id={id}>
           {error}
         </p>
       )}
@@ -767,18 +793,18 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title={original ? "Edit customer" : "Add customer"}
         description="Register borrower contact details, identity metadata and optional photograph."
       />
 
-      <form noValidate className="max-w-3xl space-y-6" onSubmit={submit}>
+      <form noValidate className="space-y-6" onSubmit={submit}>
         {/* Section 1: Photograph & Primary Identity */}
-        <section className={cn(panel, "p-6 space-y-5")}>
-          <h2 className="text-[17px] font-bold text-foreground">Basic Information</h2>
+        <section className={cn(panel, "space-y-5 p-6")}>
+          <h2 className="text-foreground text-[17px] font-bold">Basic Information</h2>
 
-          <div className="grid gap-5 sm:grid-cols-2 items-start">
+          <div className="grid items-start gap-5 sm:grid-cols-2">
             <InputLabel label="Full Name *" name="name" error={errors.name} attempt={attempt}>
               {(errorId) => (
                 <input
@@ -796,7 +822,12 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
               )}
             </InputLabel>
 
-            <InputLabel label="Date of Birth" name="dateOfBirth" error={errors.dateOfBirth} attempt={attempt}>
+            <InputLabel
+              label="Date of Birth"
+              name="dateOfBirth"
+              error={errors.dateOfBirth}
+              attempt={attempt}
+            >
               {(errorId) => (
                 <input
                   id="dateOfBirth"
@@ -823,8 +854,8 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
         </section>
 
         {/* Section 2: Contact & Address */}
-        <section className={cn(panel, "p-6 space-y-5")}>
-          <h2 className="text-[17px] font-bold text-foreground">Contact & Address</h2>
+        <section className={cn(panel, "space-y-5 p-6")}>
+          <h2 className="text-foreground text-[17px] font-bold">Contact & Address</h2>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <InputLabel label="Mobile Number" name="phone" error={errors.phone} attempt={attempt}>
@@ -843,7 +874,12 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
               )}
             </InputLabel>
 
-            <InputLabel label="Alternate Mobile" name="alternatePhone" error={errors.alternatePhone} attempt={attempt}>
+            <InputLabel
+              label="Alternate Mobile"
+              name="alternatePhone"
+              error={errors.alternatePhone}
+              attempt={attempt}
+            >
               {(errorId) => (
                 <input
                   id="alternatePhone"
@@ -860,7 +896,12 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
             </InputLabel>
           </div>
 
-          <InputLabel label="Street Address" name="address" error={errors.address} attempt={attempt}>
+          <InputLabel
+            label="Street Address"
+            name="address"
+            error={errors.address}
+            attempt={attempt}
+          >
             {(errorId) => (
               <textarea
                 id="address"
@@ -870,7 +911,7 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
                 placeholder="Street address, building, or landmark"
                 aria-invalid={Boolean(errorId)}
                 aria-describedby={errorId}
-                className={cn(field, "h-20 py-2.5 resize-none")}
+                className={cn(field, "h-20 resize-none py-2.5")}
               />
             )}
           </InputLabel>
@@ -927,15 +968,20 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
         </section>
 
         {/* Section 3: Identity Verification (Privacy-safe) */}
-        <section className={cn(panel, "p-6 space-y-5")}>
+        <section className={cn(panel, "space-y-5 p-6")}>
           <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-bold text-foreground">Identity Verification</h2>
-            <span className="text-xs text-muted-foreground font-medium">Privacy-safe: Last 4 digits only</span>
+            <h2 className="text-foreground text-[17px] font-bold">Identity Verification</h2>
+            <span className="text-muted-foreground text-xs font-medium">
+              Privacy-safe: Last 4 digits only
+            </span>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="identityType" className="mb-1.5 block text-[14px] font-medium text-foreground">
+              <label
+                htmlFor="identityType"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Document Type
               </label>
               <select
@@ -978,8 +1024,8 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
         </section>
 
         {/* Section 4: Notes */}
-        <section className={cn(panel, "p-6 space-y-4")}>
-          <h2 className="text-[17px] font-bold text-foreground">Notes & References</h2>
+        <section className={cn(panel, "space-y-4 p-6")}>
+          <h2 className="text-foreground text-[17px] font-bold">Notes & References</h2>
           <InputLabel label="Customer Notes" name="notes" error={errors.notes} attempt={attempt}>
             {(errorId) => (
               <textarea
@@ -990,14 +1036,14 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
                 placeholder="Introduced by, family references, or specific customer instructions"
                 aria-invalid={Boolean(errorId)}
                 aria-describedby={errorId}
-                className={cn(field, "h-24 py-2.5 resize-none")}
+                className={cn(field, "h-24 resize-none py-2.5")}
               />
             )}
           </InputLabel>
         </section>
 
         {mutation.isError && (
-          <p role="alert" className="text-[#DC2626] text-sm font-semibold">
+          <p role="alert" className="text-sm font-semibold text-[#DC2626]">
             {recordError(mutation.error)}
           </p>
         )}
@@ -1021,6 +1067,7 @@ function CustomerForm({ original }: { original?: CustomerRecord }) {
 export function PawnsPage() {
   const { shop, allowed } = useWorkspace("pawns:read");
   const [params] = useSearchParams();
+  const [printingTicket, setPrintingTicket] = useState<PawnDraft | null>(null);
   const { query, search, setSearch, page, setPage } = useRecords<PawnDraft>(
     "pawns",
     allowed,
@@ -1031,7 +1078,7 @@ export function PawnsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Pawn tickets"
-        description="Review active pawn tickets and drafts."
+        description="Review active pawn tickets, settled loans, and drafts."
         action={
           can(shop, "pawns:create") &&
           can(shop, "customers:read") && (
@@ -1064,34 +1111,59 @@ export function PawnsPage() {
               { label: "Principal", numeric: true },
               { label: "Pledge date" },
               { label: "Status" },
+              { label: "Print", numeric: true },
             ]}
           >
-            {query.data.records.map((record) => (
-              <tr key={record.id}>
-                <td>
-                  <Link
-                    to={shopPath(shop.shopId, "pawns/" + record.id)}
-                    className="font-bold text-foreground hover:underline"
-                  >
-                    {record.reference}
-                  </Link>
-                </td>
-                <td>
-                  {record.items.length === 1
-                    ? record.items[0]?.description
-                    : `${record.items.length} items`}
-                </td>
-                <td className="whitespace-nowrap text-right tabular-nums font-semibold">
-                  {formatINR(Number(record.principalPaise) / 100)}
-                </td>
-                <td className="whitespace-nowrap text-xs text-muted-foreground">
-                  {dayLabel.format(new Date(record.pledgeDate))}
-                </td>
-                <td>
-                  <StatusBadge status="draft" />
-                </td>
-              </tr>
-            ))}
+            {query.data.records.map((record) => {
+              const ticketStatus =
+                record.status === "settled" || record.status === "closed"
+                  ? record.status
+                  : record.status === "issued" || record.issuedLoanId
+                    ? "active"
+                    : record.status || "draft";
+
+              return (
+                <tr key={record.id}>
+                  <td>
+                    <Link
+                      to={shopPath(shop.shopId, "pawns/" + record.id)}
+                      className="text-foreground font-bold hover:underline"
+                    >
+                      {record.reference}
+                    </Link>
+                  </td>
+                  <td>
+                    {record.items.length === 1
+                      ? record.items[0]?.description
+                      : `${record.items.length} items`}
+                  </td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                    {formatINR(Number(record.principalPaise) / 100)}
+                  </td>
+                  <td className="text-muted-foreground whitespace-nowrap text-xs">
+                    {dayLabel.format(new Date(record.pledgeDate))}
+                  </td>
+                  <td>
+                    <StatusBadge status={ticketStatus} />
+                  </td>
+                  <td className="whitespace-nowrap text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 gap-1.5 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                      title={`Print ticket ${record.reference}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPrintingTicket(record);
+                      }}
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Print</span>
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
           </DataTable>
         ) : (
           <WorkspaceState
@@ -1101,6 +1173,33 @@ export function PawnsPage() {
         )}
         {query.data && <Pagination page={page} hasNext={query.data.hasNext} setPage={setPage} />}
       </section>
+
+      {printingTicket && (
+        <PrintablePawnTicketDialog
+          data={{
+            shopName: shop.shopName,
+            shopCode: shop.shopCode ?? undefined,
+            ticketReference: printingTicket.reference,
+            pledgeDate: printingTicket.pledgeDate,
+            status: printingTicket.status,
+            customerName: "Customer",
+            principalPaise: printingTicket.principalPaise,
+            rate: printingTicket.rate,
+            ratePeriod: printingTicket.ratePeriod,
+            items: printingTicket.items.map((it) => ({
+              description: it.description,
+              category: it.category,
+              metal: it.metal,
+              purity: it.purity,
+              grossWeight: it.grossWeight,
+              netWeight: it.netWeight,
+              appraisedValuePaise: it.appraisedValuePaise,
+              storageReference: it.storageReference,
+            })),
+          }}
+          onClose={() => setPrintingTicket(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1110,6 +1209,7 @@ export function PawnPage() {
   const { shop, user, allowed } = useWorkspace("pawns:read");
   const queryClient = useQueryClient();
   const [isRepayOpen, setIsRepayOpen] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isIssuePending, setIsIssuePending] = useState(false);
   const [isSettlePending, setIsSettlePending] = useState(false);
   const [isReleasePending, setIsReleasePending] = useState(false);
@@ -1128,12 +1228,7 @@ export function PawnPage() {
   // Live interest quote query for active loans
   const quoteQuery = useQuery({
     queryKey: ["workspace", user.id, shop.shopId, "loans", loanId, "quote"],
-    queryFn: ({ signal }) =>
-      getRecords<LoanQuoteDto>(
-        shop.shopId,
-        `loans/${loanId}/quote`,
-        signal,
-      ),
+    queryFn: ({ signal }) => getRecords<LoanQuoteDto>(shop.shopId, `loans/${loanId}/quote`, signal),
     enabled: allowed && Boolean(loanId) && loan?.status === "active",
   });
 
@@ -1156,7 +1251,11 @@ export function PawnPage() {
 
   // Issue loan handler
   const handleIssueLoan = async () => {
-    if (!confirm("Confirm loan issuance? This will lock in agreed terms and record cash disbursement."))
+    if (
+      !confirm(
+        "Confirm loan issuance? This will lock in agreed terms and record cash disbursement.",
+      )
+    )
       return;
     setIsIssuePending(true);
     try {
@@ -1228,9 +1327,7 @@ export function PawnPage() {
   const details = [
     {
       label: loan ? "Outstanding Principal" : "Initial Principal",
-      value: formatINR(
-        Number(loan ? loan.outstandingPrincipalPaise : draft.principalPaise) / 100,
-      ),
+      value: formatINR(Number(loan ? loan.outstandingPrincipalPaise : draft.principalPaise) / 100),
     },
     {
       label: "Interest Rate",
@@ -1255,12 +1352,22 @@ export function PawnPage() {
         description="Pawn ticket details, loan terms, and pledged collateral custody."
         action={
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* Print pawn ticket button */}
+            <Button
+              variant="outline"
+              onClick={() => setIsPrintOpen(true)}
+              className="h-[44px] gap-2 border-emerald-800/30 font-semibold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Print Form F Ticket</span>
+            </Button>
+
             {/* 1. Unissued draft: show Issue button */}
             {!loan && canIssueLoan && (
               <Button
                 onClick={handleIssueLoan}
                 disabled={isIssuePending}
-                className="h-[44px] gap-2 bg-accent text-accent-foreground hover:bg-accent/90"
+                className="bg-accent text-accent-foreground hover:bg-accent/90 h-[44px] gap-2"
               >
                 <FileCheck className="h-4 w-4" />
                 {isIssuePending ? "Issuing…" : "Issue Active Loan"}
@@ -1298,20 +1405,31 @@ export function PawnPage() {
               </Button>
             )}
 
-            <StatusBadge status={loan ? loan.status : "draft"} />
+            <StatusBadge
+              status={
+                loan?.status === "settled" ||
+                loan?.status === "closed" ||
+                draft.status === "settled" ||
+                draft.status === "closed"
+                  ? loan?.status || draft.status || "settled"
+                  : loan
+                    ? loan.status
+                    : draft.status || "draft"
+              }
+            />
           </div>
         }
       />
 
       {/* Terms & Customer card */}
       <section className={cn(panel, "p-5 sm:p-6")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+        <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-[18px] font-bold text-foreground">
+            <h2 className="text-foreground text-[18px] font-bold">
               {loan ? "Active Loan Agreement" : "Loan Draft Terms"}
             </h2>
             {loan?.status === "settled" && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                 <CheckCircle2 className="h-3 w-3" /> Fully Settled
               </span>
             )}
@@ -1321,7 +1439,7 @@ export function PawnPage() {
               <span className="text-muted-foreground">Borrower:</span>
               <Link
                 to={shopPath(shop.shopId, "customers/" + customer.data.id)}
-                className="font-bold text-foreground hover:underline inline-flex items-center gap-1.5"
+                className="text-foreground inline-flex items-center gap-1.5 font-bold hover:underline"
               >
                 {customer.data.photoUrl ? (
                   <img
@@ -1338,37 +1456,46 @@ export function PawnPage() {
 
         <dl className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
           {details.map(({ label, value }) => (
-            <div key={label} className={cn(panel, "p-4 bg-background/50")}>
+            <div key={label} className={cn(panel, "bg-background/50 p-4")}>
               <dt className="text-muted-foreground text-[13px] font-medium">{label}</dt>
-              <dd className="mt-1.5 font-bold text-[18px] tabular-nums text-foreground">{value}</dd>
+              <dd className="text-foreground mt-1.5 text-[18px] font-bold tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
 
-        <div className="mt-4 pt-3 border-t border-border/60 flex flex-wrap items-center justify-between text-xs text-muted-foreground gap-2">
+        <div className="border-border/60 text-muted-foreground mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
           <div>
-            Pledged: <span className="font-semibold text-foreground">{dayLabel.format(new Date(draft.pledgeDate))}</span>
+            Pledged:{" "}
+            <span className="text-foreground font-semibold">
+              {dayLabel.format(new Date(draft.pledgeDate))}
+            </span>
             {loan && (
               <>
-                {" • "}Maturity: <span className="font-semibold text-foreground">{dayLabel.format(new Date(loan.maturityDate))}</span>
+                {" • "}Maturity:{" "}
+                <span className="text-foreground font-semibold">
+                  {dayLabel.format(new Date(loan.maturityDate))}
+                </span>
               </>
             )}
           </div>
           <div>
-            Billing Policy: <span className="font-semibold text-foreground">30-Day Started Period Simple Interest</span>
+            Billing Policy:{" "}
+            <span className="text-foreground font-semibold">
+              30-Day Started Period Simple Interest
+            </span>
           </div>
         </div>
       </section>
 
       {/* Pledged Items */}
       <section className={panel}>
-        <div className="p-5 sm:p-6 pb-4 flex items-center justify-between">
-          <h2 className="text-[18px] font-bold text-foreground">
+        <div className="flex items-center justify-between p-5 pb-4 sm:p-6">
+          <h2 className="text-foreground text-[18px] font-bold">
             Pledged Collateral ({items.length})
           </h2>
-          <span className="text-xs text-muted-foreground flex items-center gap-1">
+          <span className="text-muted-foreground flex items-center gap-1 text-xs">
             {loan?.status === "settled" ? (
-              <span className="text-emerald-700 font-semibold flex items-center gap-1">
+              <span className="flex items-center gap-1 font-semibold text-emerald-700">
                 <Unlock className="h-3.5 w-3.5" /> Eligible for Customer Handover
               </span>
             ) : (
@@ -1398,17 +1525,17 @@ export function PawnPage() {
                     <img
                       src={item.photos[0]}
                       alt={item.description}
-                      className="h-10 w-10 rounded-lg object-cover border border-border shrink-0"
+                      className="border-border h-10 w-10 shrink-0 rounded-lg border object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground shrink-0">
+                    <div className="bg-muted text-muted-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
                       <ImageIcon className="h-5 w-5" />
                     </div>
                   )}
                   <div>
-                    <div className="font-semibold text-foreground">{item.description}</div>
+                    <div className="text-foreground font-semibold">{item.description}</div>
                     {item.category && item.category !== "other" && (
-                      <div className="text-[11px] text-muted-foreground capitalize">
+                      <div className="text-muted-foreground text-[11px] capitalize">
                         {item.category}
                       </div>
                     )}
@@ -1417,20 +1544,22 @@ export function PawnPage() {
               </td>
               <td>
                 <div className="flex items-center gap-1.5">
-                  <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                  <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                     {item.metal}
                   </span>
-                  <span className="text-xs text-muted-foreground">{item.purity || "—"}</span>
+                  <span className="text-muted-foreground text-xs">{item.purity || "—"}</span>
                 </div>
               </td>
-              <td className="text-right tabular-nums font-semibold">
+              <td className="text-right font-semibold tabular-nums">
                 {item.grossWeight ? item.grossWeight + " g" : "—"}
               </td>
-              <td className="text-right tabular-nums text-xs text-muted-foreground">
+              <td className="text-muted-foreground text-right text-xs tabular-nums">
                 {item.netWeight ? item.netWeight + " g" : "—"}
               </td>
-              <td className="text-xs text-muted-foreground">{item.storageReference || "Locker Safe"}</td>
-              <td className="text-xs text-muted-foreground max-w-xs truncate">
+              <td className="text-muted-foreground text-xs">
+                {item.storageReference || "Locker Safe"}
+              </td>
+              <td className="text-muted-foreground max-w-xs truncate text-xs">
                 {item.conditionNotes || "—"}
               </td>
             </tr>
@@ -1445,6 +1574,40 @@ export function PawnPage() {
         defaultDraft={draft}
         customerName={customer.data?.name}
       />
+
+      {/* Printable Pawn Ticket Dialog */}
+      {isPrintOpen && (
+        <PrintablePawnTicketDialog
+          data={{
+            shopName: shop.shopName,
+            shopCode: shop.shopCode ?? undefined,
+            ticketReference: draft.reference,
+            pledgeDate: draft.pledgeDate,
+            maturityDate: loan?.maturityDate,
+            status: loan?.status || draft.status,
+            customerName: customer.data?.name || "Customer",
+            customerPhone: customer.data?.phone ?? undefined,
+            customerAddress: customer.data?.address ?? undefined,
+            customerCity: customer.data?.city ?? undefined,
+            customerState: customer.data?.state ?? undefined,
+            customerPincode: customer.data?.pincode ?? undefined,
+            principalPaise: draft.principalPaise,
+            rate: draft.rate,
+            ratePeriod: draft.ratePeriod,
+            items: items.map((it) => ({
+              description: it.description,
+              category: it.category,
+              metal: it.metal,
+              purity: it.purity,
+              grossWeight: it.grossWeight,
+              netWeight: it.netWeight,
+              appraisedValuePaise: it.appraisedValuePaise,
+              storageReference: it.storageReference,
+            })),
+          }}
+          onClose={() => setIsPrintOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -1482,9 +1645,9 @@ export function NewPawnPage() {
   const [selected, setSelected] = useState<CustomerRecord>();
   const [items, setItems] = useState<ItemField[]>(() => [newItem()]);
   const [terms, setTerms] = useState(() => ({
-    reference: "",
+    reference: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
     principal: "",
-    rate: "",
+    rate: "2.0",
     ratePeriod: "monthly",
     pledgeDate: new Intl.DateTimeFormat("sv-SE", {
       timeZone: shopTimeZone,
@@ -1496,6 +1659,7 @@ export function NewPawnPage() {
   const [review, setReview] = useState<PawnDraftInput>();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [attempt, setAttempt] = useState(0);
+  const [isIssuing, setIsIssuing] = useState(false);
 
   // Auto-select customer if preselectedCustomerId is in URL
   useEffect(() => {
@@ -1520,15 +1684,54 @@ export function NewPawnPage() {
     },
   });
 
+  async function handleIssueDirectly(draftInput: PawnDraftInput) {
+    setIsIssuing(true);
+    try {
+      const draftResponse = await apiClient.post<{ data: PawnDraft }>(
+        recordsPath(shop.shopId, "pawns"),
+        draftInput,
+      );
+      const createdDraft = draftResponse.data.data;
+
+      const pledge = new Date(draftInput.pledgeDate);
+      pledge.setFullYear(pledge.getFullYear() + 1);
+      const maturityDate = pledge.toISOString().slice(0, 10);
+
+      await apiClient.post(
+        recordsPath(shop.shopId, `pawns/${createdDraft.id}/issue`),
+        { maturityDate, notes: "Issued directly upon ticket creation" },
+        { headers: { "Idempotency-Key": crypto.randomUUID() } },
+      );
+
+      void queryClient.invalidateQueries({ queryKey: ["workspace", user.id, shop.shopId] });
+      toast.success("Pawn ticket issued and collateral items stored in vault inventory!");
+      navigate(
+        shopPath(shop.shopId, can(shop, "pawns:read") ? "pawns/" + createdDraft.id : "inventory"),
+      );
+    } catch (err: unknown) {
+      toast.error(recordError(err));
+    } finally {
+      setIsIssuing(false);
+    }
+  }
+
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selected) {
+      setErrors((prev) => ({ ...prev, customerId: "Please choose a customer." }));
+      toast.error("Please select a customer before continuing.");
+      return;
+    }
     const { principal, ...rest } = terms;
+    const finalReference =
+      (rest.reference || "").trim() || `TKT-${Math.floor(100000 + Math.random() * 900000)}`;
     const parsed = pawnDraftInput.safeParse({
       ...rest,
+      reference: finalReference,
       principalPaise: paise(principal),
-      customerId: selected?.id ?? "",
+      customerId: selected.id,
       items: items.map((item) => ({
-        description: item.description,
+        description: item.description.trim(),
         category: item.category || "other",
         metal: item.metal,
         grossWeight: item.grossWeight || "",
@@ -1541,8 +1744,15 @@ export function NewPawnPage() {
       })),
     });
     setAttempt((count) => count + 1);
-    setErrors(parsed.success ? {} : getErrors(parsed.error.issues));
-    if (parsed.success) setReview(parsed.data);
+    if (!parsed.success) {
+      const fieldErrors = getErrors(parsed.error.issues);
+      setErrors(fieldErrors);
+      const firstIssue = parsed.error.issues[0];
+      toast.error(firstIssue?.message || "Please complete all required fields.");
+      return;
+    }
+    setErrors({});
+    setReview(parsed.data);
   }
 
   function updateItem(key: string, values: Partial<ItemField>) {
@@ -1554,15 +1764,15 @@ export function NewPawnPage() {
   if (!allowed || !can(shop, "customers:read")) return <Denied />;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="New pawn ticket"
         description="Record customer pledge, collateral details and agreed loan terms."
       />
 
       {review ? (
-        <section className={cn(panel, "max-w-3xl space-y-6 p-6 sm:p-7")}>
-          <h2 className="text-[18px] font-bold text-foreground">Review Draft Terms</h2>
+        <section className={cn(panel, "space-y-6 p-6 sm:p-7")}>
+          <h2 className="text-foreground text-[18px] font-bold">Review Draft Terms</h2>
           <dl className="grid gap-4 sm:grid-cols-2">
             {[
               ["Customer", selected?.name],
@@ -1571,38 +1781,40 @@ export function NewPawnPage() {
               ["Interest rate", review.rate + "% " + review.ratePeriod],
               ["Pledge date", dayLabel.format(new Date(review.pledgeDate))],
             ].map(([label, value]) => (
-              <div key={label} className={cn(panel, "p-4 bg-background/50")}>
+              <div key={label} className={cn(panel, "bg-background/50 p-4")}>
                 <dt className="text-muted-foreground text-[13px] font-medium">{label}</dt>
-                <dd className="mt-1 font-bold text-[17px] tabular-nums text-foreground">{value}</dd>
+                <dd className="text-foreground mt-1 text-[17px] font-bold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
 
           <div className="border-border border-t pt-5">
-            <h3 className="text-sm font-semibold text-foreground mb-3">
+            <h3 className="text-foreground mb-3 text-sm font-semibold">
               Pledged Collateral ({review.items.length} items)
             </h3>
             <div className="space-y-2.5">
               {review.items.map((item, index) => (
                 <div
                   key={index}
-                  className="rounded-xl border border-border bg-background/40 p-3.5 flex items-center justify-between gap-3"
+                  className="border-border bg-background/40 flex items-center justify-between gap-3 rounded-xl border p-3.5"
                 >
                   <div className="flex items-center gap-3">
                     {item.photos && item.photos[0] ? (
                       <img
                         src={item.photos[0]}
                         alt=""
-                        className="h-10 w-10 rounded-lg object-cover border border-border"
+                        className="border-border h-10 w-10 rounded-lg border object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                      <div className="bg-muted text-muted-foreground flex h-10 w-10 items-center justify-center rounded-lg">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     )}
                     <div>
-                      <div className="font-semibold text-sm text-foreground">{item.description}</div>
-                      <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
+                      <div className="text-foreground text-sm font-semibold">
+                        {item.description}
+                      </div>
+                      <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
                         <span className="capitalize">{item.metal}</span>
                         <span>•</span>
                         <span>{item.purity || "No purity"}</span>
@@ -1616,7 +1828,7 @@ export function NewPawnPage() {
                     </div>
                   </div>
                   {item.storageReference && (
-                    <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-md">
+                    <span className="text-muted-foreground bg-muted rounded-md px-2 py-1 text-xs">
                       {item.storageReference}
                     </span>
                   )}
@@ -1626,7 +1838,7 @@ export function NewPawnPage() {
           </div>
 
           {mutation.isError && (
-            <p role="alert" className="text-[#DC2626] text-sm font-semibold">
+            <p role="alert" className="text-sm font-semibold text-[#DC2626]">
               {recordError(mutation.error)}
             </p>
           )}
@@ -1635,43 +1847,53 @@ export function NewPawnPage() {
             <Button
               variant="outline"
               className="bg-surface h-[44px]"
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || isIssuing}
               onClick={() => {
                 mutation.reset();
                 setReview(undefined);
               }}
             >
-              Edit draft
+              Edit details
+            </Button>
+            <Button
+              variant="outline"
+              className="bg-surface h-[44px]"
+              disabled={mutation.isPending || isIssuing}
+              onClick={() => mutation.mutate(review)}
+            >
+              {mutation.isPending ? "Saving draft…" : "Save as draft"}
             </Button>
             <Button
               className="h-[44px]"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate(review)}
+              disabled={mutation.isPending || isIssuing}
+              onClick={() => void handleIssueDirectly(review)}
             >
-              {mutation.isPending ? "Saving…" : "Save draft"}
+              {isIssuing ? "Issuing loan…" : "Issue loan & store collateral"}
             </Button>
           </div>
         </section>
       ) : (
-        <form noValidate onSubmit={prepare} className="max-w-3xl space-y-6">
+        <form noValidate onSubmit={prepare} className="space-y-6">
           {/* Customer Selection */}
           <section className={cn(panel, "space-y-4 p-5 sm:p-6")}>
-            <h2 className="text-[18px] font-bold text-foreground">Customer</h2>
+            <h2 className="text-foreground text-[18px] font-bold">Customer</h2>
             {selected ? (
-              <div className="bg-[#EDF3EE] text-[#365D49] flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#EDF3EE] px-4 py-3.5 text-sm text-[#365D49]">
                 <div className="flex items-center gap-3">
                   {selected.photoUrl ? (
                     <img
                       src={selected.photoUrl}
                       alt=""
-                      className="h-8 w-8 rounded-full object-cover border border-[#365D49]/30"
+                      className="h-8 w-8 rounded-full border border-[#365D49]/30 object-cover"
                     />
                   ) : (
                     <UserCheck className="h-5 w-5" />
                   )}
                   <div>
-                    <span className="font-bold text-[15px]">{selected.name}</span>
-                    <span className="text-xs ml-2 opacity-80">{selected.phone || selected.city}</span>
+                    <span className="text-[15px] font-bold">{selected.name}</span>
+                    <span className="ml-2 text-xs opacity-80">
+                      {selected.phone || selected.city}
+                    </span>
                   </div>
                 </div>
                 <Button
@@ -1711,7 +1933,7 @@ export function NewPawnPage() {
                           className="hover:bg-muted/70 focus-visible:outline-ring flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm transition-colors"
                           onClick={() => setSelected(customer)}
                         >
-                          <span className="font-semibold text-foreground">{customer.name}</span>
+                          <span className="text-foreground font-semibold">{customer.name}</span>
                           <span className="text-muted-foreground text-xs">
                             {customer.phone || customer.city}
                           </span>
@@ -1719,7 +1941,7 @@ export function NewPawnPage() {
                       </li>
                     ))}
                     {customers.query.data.records.length === 0 && (
-                      <li className="text-muted-foreground p-4 text-sm text-center">
+                      <li className="text-muted-foreground p-4 text-center text-sm">
                         No matching customers.
                       </li>
                     )}
@@ -1749,7 +1971,7 @@ export function NewPawnPage() {
               </>
             )}
             {errors.customerId && (
-              <p role="alert" className="text-[#DC2626] text-sm font-semibold">
+              <p role="alert" className="text-sm font-semibold text-[#DC2626]">
                 Choose a customer.
               </p>
             )}
@@ -1757,7 +1979,7 @@ export function NewPawnPage() {
 
           {/* Ticket and Loan Terms */}
           <section className={cn(panel, "space-y-4 p-5 sm:p-6")}>
-            <h2 className="text-[18px] font-bold text-foreground">Loan Terms</h2>
+            <h2 className="text-foreground text-[18px] font-bold">Loan Terms</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <InputLabel
                 label="Ticket reference *"
@@ -1849,13 +2071,18 @@ export function NewPawnPage() {
                 </InputLabel>
 
                 <div>
-                  <label htmlFor="ratePeriod" className="mb-1.5 block text-[14px] font-medium text-foreground">
+                  <label
+                    htmlFor="ratePeriod"
+                    className="text-foreground mb-1.5 block text-[14px] font-medium"
+                  >
                     Period
                   </label>
                   <select
                     id="ratePeriod"
                     value={terms.ratePeriod}
-                    onChange={(e) => setTerms({ ...terms, ratePeriod: e.target.value as "monthly" | "annual" })}
+                    onChange={(e) =>
+                      setTerms({ ...terms, ratePeriod: e.target.value as "monthly" | "annual" })
+                    }
                     className={field}
                   >
                     <option value="monthly">Monthly</option>
@@ -1870,8 +2097,10 @@ export function NewPawnPage() {
           <section className={cn(panel, "space-y-5 p-5 sm:p-6")}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[18px] font-bold text-foreground">Pledged Collateral Items</h2>
-                <p className="text-xs text-muted-foreground">Add all ornaments and items pledged under this ticket</p>
+                <h2 className="text-foreground text-[18px] font-bold">Pledged Collateral Items</h2>
+                <p className="text-muted-foreground text-xs">
+                  Add all ornaments and items pledged under this ticket
+                </p>
               </div>
               <Button
                 type="button"
@@ -1889,9 +2118,9 @@ export function NewPawnPage() {
             {items.map((item, index) => (
               <fieldset
                 key={item.key}
-                className="border-border grid gap-4 rounded-xl border p-5 sm:grid-cols-2 bg-background/30"
+                className="border-border bg-background/30 grid gap-4 rounded-xl border p-5 sm:grid-cols-2"
               >
-                <legend className="px-2 text-sm font-bold text-foreground">
+                <legend className="text-foreground px-2 text-sm font-bold">
                   Collateral Item {index + 1}
                 </legend>
 
@@ -1921,7 +2150,10 @@ export function NewPawnPage() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${item.key}-category`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-category`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Category
                   </label>
                   <select
@@ -1929,7 +2161,9 @@ export function NewPawnPage() {
                     className={field}
                     value={item.category}
                     onChange={(event) =>
-                      updateItem(item.key, { category: event.target.value as CollateralItem["category"] })
+                      updateItem(item.key, {
+                        category: event.target.value as CollateralItem["category"],
+                      })
                     }
                   >
                     <option value="ring">Ring</option>
@@ -1946,7 +2180,10 @@ export function NewPawnPage() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${item.key}-metal`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-metal`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Metal
                   </label>
                   <select
@@ -1987,7 +2224,10 @@ export function NewPawnPage() {
                 </InputLabel>
 
                 <div>
-                  <label htmlFor={`${item.key}-netWeight`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-netWeight`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Net Weight (g) (Optional)
                   </label>
                   <input
@@ -2002,7 +2242,10 @@ export function NewPawnPage() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${item.key}-purity`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-purity`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Purity / Fineness
                   </label>
                   <input
@@ -2016,7 +2259,10 @@ export function NewPawnPage() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${item.key}-storage`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-storage`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Storage Reference / Locker
                   </label>
                   <input
@@ -2032,7 +2278,10 @@ export function NewPawnPage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label htmlFor={`${item.key}-notes`} className="text-sm font-medium text-foreground block mb-1.5">
+                  <label
+                    htmlFor={`${item.key}-notes`}
+                    className="text-foreground mb-1.5 block text-sm font-medium"
+                  >
                     Condition Notes
                   </label>
                   <input
@@ -2048,7 +2297,7 @@ export function NewPawnPage() {
                 </div>
 
                 {/* Photos for this collateral item */}
-                <div className="sm:col-span-2 pt-2 border-t border-border/60">
+                <div className="border-border/60 border-t pt-2 sm:col-span-2">
                   <ImageUploader
                     label={`Item ${index + 1} Photographs`}
                     description="Upload item photos or capture with camera (up to 4 images)"
@@ -2062,7 +2311,7 @@ export function NewPawnPage() {
                 </div>
 
                 {items.length > 1 && (
-                  <div className="sm:col-span-2 flex justify-end pt-2">
+                  <div className="flex justify-end pt-2 sm:col-span-2">
                     <button
                       type="button"
                       aria-label={"Remove item " + (index + 1)}
