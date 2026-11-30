@@ -8,7 +8,7 @@ export const httpLoggerMiddleware = pinoHttp({
   logger,
   serializers: {
     req(req) {
-      return { id: req.id, method: req.method };
+      return { id: req.id, method: req.method, url: (req as IncomingMessage).url };
     },
     res(res) {
       return { statusCode: res.statusCode };
