@@ -1,3 +1,4 @@
+import { useUser } from "@clerk/clerk-react";
 import type { ShopInvitationRecord, ShopTeamMember } from "@girvii/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, ShieldAlert, UserPlus, Users } from "lucide-react";
@@ -57,6 +58,7 @@ function Pager({
 
 export function TeamPage() {
   const { allowed, demo, user, shop } = useWorkspace("employees:read");
+  const { user: clerkUser } = useUser();
   const [page, setPage] = useState(1);
   const [invitationPage, setInvitationPage] = useState(1);
   const [invite, setInvite] = useState(false);
@@ -97,7 +99,7 @@ export function TeamPage() {
         }
       />
       <section className={panel} aria-label="Shop team">
-        <h2 className="p-5 sm:p-6 pb-4 text-[18px] font-bold text-foreground">Shop members</h2>
+        <h2 className="text-foreground p-5 pb-4 text-[18px] font-bold sm:p-6">Shop members</h2>
         {query.isPending ? (
           <div className="p-5">
             <LoadingState label="Loading team" />
@@ -112,15 +114,34 @@ export function TeamPage() {
             title="Shop members"
             columns={[{ label: "Name" }, { label: "Email" }, { label: "Shop role" }]}
           >
-            {query.data.records.map((member) => (
-              <tr key={member.id}>
-                <td className="font-semibold text-foreground">{member.name || "—"}</td>
-                <td className="text-muted-foreground">{member.email}</td>
-                <td>
-                  <StatusBadge status={member.role} />
-                </td>
-              </tr>
-            ))}
+            {query.data.records.map((member) => {
+              const isPlaceholder = member.email.includes("@workspace.girvii.com");
+              const memberName =
+                member.name ||
+                (isPlaceholder && member.role === "owner"
+                  ? clerkUser?.fullName || "Shop Owner"
+                  : isPlaceholder
+                    ? "Shop Member"
+                    : "—");
+              const memberEmail =
+                isPlaceholder &&
+                member.role === "owner" &&
+                clerkUser?.primaryEmailAddress?.emailAddress
+                  ? clerkUser.primaryEmailAddress.emailAddress
+                  : isPlaceholder
+                    ? "Primary Account"
+                    : member.email;
+
+              return (
+                <tr key={member.id}>
+                  <td className="text-foreground font-semibold">{memberName}</td>
+                  <td className="text-muted-foreground">{memberEmail}</td>
+                  <td>
+                    <StatusBadge status={member.role} />
+                  </td>
+                </tr>
+              );
+            })}
           </DataTable>
         ) : (
           <WorkspaceState title="No active shop members" icon={Users} />
@@ -128,7 +149,7 @@ export function TeamPage() {
         <Pager page={page} next={query.data?.hasNext} setPage={setPage} />
       </section>
       <section className={panel} aria-label="Shop invitations">
-        <h2 className="p-5 sm:p-6 pb-4 text-[18px] font-bold text-foreground">Invitations</h2>
+        <h2 className="text-foreground p-5 pb-4 text-[18px] font-bold sm:p-6">Invitations</h2>
         {invitations.isPending ? (
           <div className="p-5">
             <LoadingState label="Loading invitations" />
@@ -150,9 +171,9 @@ export function TeamPage() {
           >
             {invitations.data.records.map((invitation) => (
               <tr key={invitation.id}>
-                <td className="font-semibold text-foreground">{invitation.email}</td>
+                <td className="text-foreground font-semibold">{invitation.email}</td>
                 <td>
-                  <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                  <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                     {invitation.role}
                   </span>
                 </td>
@@ -208,11 +229,11 @@ function InviteDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
     <WorkspaceDialog title="Invite employee" onClose={close}>
       {link ? (
         <div className="space-y-4 p-5 sm:p-6">
-          <h2 className="text-[18px] font-bold text-foreground">Invitation created</h2>
+          <h2 className="text-foreground text-[18px] font-bold">Invitation created</h2>
           <p className="text-muted-foreground text-sm leading-relaxed">
             Share the link with the employee. They must sign in with the email you entered.
           </p>
-          <label className="block text-sm font-semibold text-foreground">
+          <label className="text-foreground block text-sm font-semibold">
             Invitation link
             <input
               autoFocus
@@ -254,8 +275,8 @@ function InviteDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
               });
           }}
         >
-          <h2 className="text-[18px] font-bold text-foreground">Invite employee</h2>
-          <label className="block text-[14px] font-medium text-foreground">
+          <h2 className="text-foreground text-[18px] font-bold">Invite employee</h2>
+          <label className="text-foreground block text-[14px] font-medium">
             Email address
             <input
               autoFocus
@@ -268,7 +289,7 @@ function InviteDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
               className={cn(field, "mt-1.5")}
             />
           </label>
-          <label className="block text-[14px] font-medium text-foreground">
+          <label className="text-foreground block text-[14px] font-medium">
             Shop role
             <select name="role" className={cn(field, "mt-1.5")}>
               <option value="cashier">Cashier</option>
@@ -277,7 +298,7 @@ function InviteDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </select>
           </label>
           {invitation.isError && (
-            <p role="alert" className="text-[#DC2626] text-sm font-semibold">
+            <p role="alert" className="text-sm font-semibold text-[#DC2626]">
               Could not create the invitation. Check the details and try again.
             </p>
           )}
