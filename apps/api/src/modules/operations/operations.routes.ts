@@ -6,8 +6,10 @@ import {
   type PermissionCode,
   postPaymentInput,
   releaseCollateralInput,
+  reportQueryInput,
   settleLoanInput,
   shopSettingsInput,
+  uploadSignatureInput,
 } from "@girvii/contracts";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import type { ZodType, ZodTypeDef } from "zod";
@@ -75,11 +77,39 @@ operationsRouter.post(
   ...operation(null, (scope, req) => records.readNotifications(scope, req.params.id ?? "")),
 );
 
+operationsRouter.get(
+  "/settings",
+  ...operation("settings:read", (scope) => records.getShopSettings(scope)),
+);
 operationsRouter.patch(
   "/settings",
   blockDemoSideEffects,
   ...operation("settings:update", (scope, req) =>
-    records.updateShopName(scope, parse(shopSettingsInput, req.body).name),
+    records.updateShopSettings(scope, parse(shopSettingsInput, req.body)),
+  ),
+);
+
+operationsRouter.get(
+  "/dashboard",
+  ...operation("dashboard:read", (scope, req) =>
+    records.getDashboard(
+      scope,
+      typeof req.query.period === "string" ? req.query.period : "this_month",
+    ),
+  ),
+);
+
+operationsRouter.get(
+  "/reports",
+  ...operation("reports:read", (scope, req) =>
+    records.getReports(scope, parse(reportQueryInput, req.query)),
+  ),
+);
+
+operationsRouter.post(
+  "/uploads/sign",
+  ...operation("pawns:create", async (scope, req) =>
+    records.createUploadSignature(scope, parse(uploadSignatureInput, req.body)),
   ),
 );
 

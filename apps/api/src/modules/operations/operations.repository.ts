@@ -6,8 +6,10 @@ import type {
   CustomerDetailRecord,
   CustomerInput,
   CustomerRecord,
+  DashboardSummaryRecord,
   InventoryItemRecord,
   IssueLoanInput,
+  LiveReportData,
   LoanQuoteDto,
   NotificationFeed,
   OperationsListQuery,
@@ -20,14 +22,16 @@ import type {
   PermissionCode,
   PostPaymentInput,
   ReleaseCollateralInput,
+  ReportQueryInput,
   SettleLoanInput,
   ShopInvitationRecord,
+  ShopSettingsInput,
+  ShopSettingsRecord,
   ShopTeamMember,
+  UploadSignatureInput,
+  UploadSignatureResponse,
 } from "@girvii/contracts";
-import {
-  allocateRepayment,
-  calculateLoanQuote,
-} from "@girvii/contracts";
+import { allocateRepayment, calculateLoanQuote } from "@girvii/contracts";
 import type { TransactionSql } from "@girvii/database";
 
 import {
@@ -40,6 +44,7 @@ import {
 import { getDatabase } from "../../infrastructure/database.js";
 import { demoService } from "../demo/demo.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { cloudinaryService } from "../uploads/cloudinary.service.js";
 
 type Transaction = TransactionSql<Record<string, never>>;
 export type OperationsScope = { user: AuthUser; shopId: string; demoToken?: string };
@@ -154,7 +159,9 @@ async function recordIdempotency(
 }
 
 function checkDemoIdempotency<T>(
-  data: { idempotencyKeys?: Record<string, { hash: string; statusCode: number; response: unknown }> },
+  data: {
+    idempotencyKeys?: Record<string, { hash: string; statusCode: number; response: unknown }>;
+  },
   key: string | undefined,
   operation: string,
   payload: unknown,
@@ -171,7 +178,9 @@ function checkDemoIdempotency<T>(
 }
 
 function recordDemoIdempotency(
-  data: { idempotencyKeys?: Record<string, { hash: string; statusCode: number; response: unknown }> },
+  data: {
+    idempotencyKeys?: Record<string, { hash: string; statusCode: number; response: unknown }>;
+  },
   key: string | undefined,
   operation: string,
   payload: unknown,
@@ -234,14 +243,62 @@ async function postJournalTransaction(
   return tx.id;
 }
 
+function toIsoDate(val: unknown): string {
+  if (!val) return new Date().toISOString();
+  if (typeof val === "string") return new Date(val).toISOString();
+  if (val instanceof Date) return val.toISOString();
+  return String(val);
+}
+
 const customerColumns =
   'id, name, phone, alternate_phone AS "alternatePhone", address, city, state, pincode, date_of_birth AS "dateOfBirth", notes, photo_url AS "photoUrl", identity_type AS "identityType", identity_number_last4 AS "identityNumberLast4", created_at AS "createdAt", updated_at AS "updatedAt"';
 
 const draftColumns =
   'id, customer_id AS "customerId", reference, principal_paise::text AS "principalPaise", rate, rate_period AS "ratePeriod", pledge_date::text AS "pledgeDate", items, status, issued_loan_id AS "issuedLoanId", created_at AS "createdAt"';
 
+const qualifiedDraftColumns =
+  'pawn_drafts.id, pawn_drafts.customer_id AS "customerId", pawn_drafts.reference, pawn_drafts.principal_paise::text AS "principalPaise", pawn_drafts.rate, pawn_drafts.rate_period AS "ratePeriod", pawn_drafts.pledge_date::text AS "pledgeDate", pawn_drafts.items, pawn_drafts.status, pawn_drafts.issued_loan_id AS "issuedLoanId", pawn_drafts.created_at AS "createdAt"';
+
 const loanColumns =
   'id, shop_id AS "shopId", pawn_draft_id AS "pawnDraftId", customer_id AS "customerId", ticket_reference AS "ticketReference", original_principal_paise::text AS "originalPrincipalPaise", outstanding_principal_paise::text AS "outstandingPrincipalPaise", rate, rate_period AS "ratePeriod", day_count_convention AS "dayCountConvention", pledge_date::text AS "pledgeDate", maturity_date::text AS "maturityDate", status, issued_at::text AS "issuedAt", settled_at::text AS "settledAt", created_at::text AS "createdAt"';
+
+const qualifiedLoanColumns =
+  'pawn_loans.id, pawn_loans.shop_id AS "shopId", pawn_loans.pawn_draft_id AS "pawnDraftId", pawn_loans.customer_id AS "customerId", pawn_loans.ticket_reference AS "ticketReference", pawn_loans.original_principal_paise::text AS "originalPrincipalPaise", pawn_loans.outstanding_principal_paise::text AS "outstandingPrincipalPaise", pawn_loans.rate, pawn_loans.rate_period AS "ratePeriod", pawn_loans.day_count_convention AS "dayCountConvention", pawn_loans.pledge_date::text AS "pledgeDate", pawn_loans.maturity_date::text AS "maturityDate", pawn_loans.status, pawn_loans.issued_at::text AS "issuedAt", pawn_loans.settled_at::text AS "settledAt", pawn_loans.created_at::text AS "createdAt"';
+
+function getDateRange(
+  period: string,
+  startDate?: string,
+  endDate?: string,
+): { start: string; end: string } {
+  const now = new Date();
+  const todayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(now);
+  if (period === "custom" && startDate && endDate) {
+    return { start: startDate, end: endDate };
+  }
+  if (period === "today") {
+    return { start: todayStr, end: todayStr };
+  }
+  if (period === "last_7_days") {
+    const d = new Date(now.getTime() - 6 * 86400000);
+    const startStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(d);
+    return { start: startStr, end: todayStr };
+  }
+  if (period === "last_month") {
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const lastMonthDate = new Date(year, month - 1, 1);
+    const lastMonthEnd = new Date(year, month, 0);
+    return {
+      start: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(lastMonthDate),
+      end: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(lastMonthEnd),
+    };
+  }
+  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+  return {
+    start: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(firstDay),
+    end: todayStr,
+  };
+}
 
 export const operationsRepository = {
   async notifications(scope: OperationsScope): Promise<NotificationFeed> {
@@ -252,6 +309,105 @@ export const operationsRepository = {
     return notificationService.markAsRead(scope, id);
   },
 
+  async getShopSettings(scope: OperationsScope): Promise<ShopSettingsRecord> {
+    if (scope.demoToken) {
+      const session = await demoService.getSession(scope.demoToken);
+      if (!session || session.shopId !== scope.shopId) throw new ForbiddenError();
+      return session.operations.settings;
+    }
+    return scoped(scope, "settings:read", async (sql) => {
+      const [shop] = await sql<
+        {
+          id: string;
+          name: string;
+          code: string | null;
+          settings: Record<string, unknown> | null;
+          updatedAt: Date;
+        }[]
+      >`
+        SELECT id, name, code, settings, updated_at AS "updatedAt"
+        FROM shops
+        WHERE id = ${scope.shopId} AND is_active
+      `;
+      if (!shop) throw new NotFoundError("Shop not found.");
+      const s = (shop.settings || {}) as Record<string, string>;
+      return {
+        id: shop.id,
+        name: shop.name,
+        code: shop.code || "",
+        phone: s.phone || "",
+        email: s.email || "",
+        address: s.address || "",
+        city: s.city || "",
+        state: s.state || "",
+        pincode: s.pincode || "",
+        licenseNumber: s.licenseNumber || "",
+        gstin: s.gstin || "",
+        defaultMonthlyRate: s.defaultMonthlyRate || "1.5",
+        termsAndConditions: s.termsAndConditions || "",
+        updatedAt: toIsoDate(shop.updatedAt),
+      };
+    });
+  },
+
+  async updateShopSettings(
+    scope: OperationsScope,
+    input: ShopSettingsInput,
+  ): Promise<ShopSettingsRecord> {
+    if (scope.demoToken) {
+      const session = await demoService.getSession(scope.demoToken);
+      if (!session || session.shopId !== scope.shopId) throw new ForbiddenError();
+      const updated: ShopSettingsRecord = {
+        ...session.operations.settings,
+        ...input,
+        id: session.shopId,
+        updatedAt: new Date().toISOString(),
+      };
+      session.operations.settings = updated;
+      session.shopName = input.name;
+      if (input.code) session.shopCode = input.code;
+      return updated;
+    }
+    return scoped(scope, "settings:update", async (sql) => {
+      const { name, code, ...extra } = input;
+      const [shop] = await sql<
+        {
+          id: string;
+          name: string;
+          code: string | null;
+          settings: Record<string, unknown> | null;
+          updatedAt: Date;
+        }[]
+      >`
+        UPDATE shops
+        SET name = ${name},
+            code = ${code || null},
+            settings = ${JSON.stringify(extra)}::jsonb,
+            updated_at = now()
+        WHERE id = ${scope.shopId} AND is_active
+        RETURNING id, name, code, settings, updated_at AS "updatedAt"
+      `;
+      if (!shop) throw new NotFoundError("Shop not found.");
+      const s = (shop.settings || {}) as Record<string, string>;
+      return {
+        id: shop.id,
+        name: shop.name,
+        code: shop.code || "",
+        phone: s.phone || "",
+        email: s.email || "",
+        address: s.address || "",
+        city: s.city || "",
+        state: s.state || "",
+        pincode: s.pincode || "",
+        licenseNumber: s.licenseNumber || "",
+        gstin: s.gstin || "",
+        defaultMonthlyRate: s.defaultMonthlyRate || "1.5",
+        termsAndConditions: s.termsAndConditions || "",
+        updatedAt: toIsoDate(shop.updatedAt),
+      };
+    });
+  },
+
   async updateShopName(scope: OperationsScope, name: string) {
     return scoped(scope, "settings:update", async (sql) => {
       const [shop] = await sql<{ name: string }[]>`
@@ -260,6 +416,461 @@ export const operationsRepository = {
       `;
       if (!shop) throw new NotFoundError("Shop not found.");
       return shop;
+    });
+  },
+
+  createUploadSignature(
+    scope: OperationsScope,
+    input: UploadSignatureInput,
+  ): UploadSignatureResponse {
+    return cloudinaryService.createUploadSignature(scope.shopId, input);
+  },
+
+  async getDashboard(
+    scope: OperationsScope,
+    period = "this_month",
+  ): Promise<DashboardSummaryRecord> {
+    if (scope.demoToken) {
+      const session = await demoService.getSession(scope.demoToken);
+      if (!session || session.shopId !== scope.shopId) throw new ForbiddenError();
+      const ops = session.operations;
+      const workspace = session.workspaceData;
+
+      const activeLoans = (ops.loans || []).filter((l) => l.status === "active");
+      const hasLiveLoans = activeLoans.length > 0;
+
+      let outstandingPrincipalPaise = "0";
+      let activeLoansCount = 0;
+      let heldPledgedItemsCount = 0;
+      let totalCollateralGoldGrams = "0.000";
+      let totalCollateralSilverGrams = "0.000";
+
+      if (hasLiveLoans) {
+        let totalPrincipal = 0n;
+        for (const loan of activeLoans) {
+          totalPrincipal += BigInt(loan.outstandingPrincipalPaise);
+        }
+        outstandingPrincipalPaise = totalPrincipal.toString();
+        activeLoansCount = activeLoans.length;
+
+        const activeDraftIds = new Set(activeLoans.map((l) => l.pawnDraftId));
+        const activeDrafts = (ops.drafts || []).filter((d) => activeDraftIds.has(d.id));
+        let goldGrams = 0;
+        let silverGrams = 0;
+        for (const draft of activeDrafts) {
+          for (const item of draft.items) {
+            heldPledgedItemsCount++;
+            const w = parseFloat(item.grossWeight || "0") || 0;
+            if (item.metal === "gold") goldGrams += w;
+            else if (item.metal === "silver") silverGrams += w;
+          }
+        }
+        totalCollateralGoldGrams = goldGrams.toFixed(3);
+        totalCollateralSilverGrams = silverGrams.toFixed(3);
+      } else {
+        outstandingPrincipalPaise = String(
+          workspace.dashboard.outstandingPrincipalPaise || "12500000",
+        );
+        activeLoansCount = workspace.stats.activeLoansCount || 2;
+        heldPledgedItemsCount = workspace.dashboard.pledgedItemCount || 2;
+        totalCollateralGoldGrams = (workspace.stats.collateralGoldGrams || 40.7).toFixed(3);
+        totalCollateralSilverGrams = (workspace.stats.collateralSilverGrams || 120.0).toFixed(3);
+      }
+
+      const range = getDateRange(period);
+      let periodPayments = 0n;
+      const paymentsList =
+        ops.payments && ops.payments.length > 0
+          ? ops.payments
+          : (workspace.dashboard.payments || []).map((p) => ({
+              id: p.id,
+              amountPaise: String(p.amountPaise),
+              paymentDate: p.receivedAt.slice(0, 10),
+              ticketReference: p.ticketNumber,
+              customerName: "Customer",
+              createdAt: p.receivedAt,
+            }));
+
+      for (const p of paymentsList) {
+        const date = (p.paymentDate || p.createdAt || "").slice(0, 10);
+        if (date >= range.start && date <= range.end) {
+          periodPayments += BigInt(p.amountPaise);
+        }
+      }
+
+      const nowStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
+        new Date(),
+      );
+      let inactivityCount = 0;
+      for (const loan of activeLoans) {
+        const loanAllocs = (ops.allocations || []).filter((a) => a.loanId === loan.id);
+        const lastAct = loanAllocs.length
+          ? (loanAllocs.sort((a, b) => b.paymentDate.localeCompare(a.paymentDate))[0]
+              ?.paymentDate ?? loan.pledgeDate)
+          : loan.pledgeDate;
+        const diffDays = Math.floor(
+          (new Date(nowStr).getTime() - new Date(lastAct).getTime()) / 86400000,
+        );
+        if (diffDays >= 365) inactivityCount++;
+      }
+
+      const daysCount = Math.max(
+        1,
+        Math.min(
+          31,
+          Math.floor((new Date(range.end).getTime() - new Date(range.start).getTime()) / 86400000) +
+            1,
+        ),
+      );
+      const timeSeries: DashboardSummaryRecord["timeSeries"] = [];
+      for (let i = 0; i < daysCount; i++) {
+        const d = new Date(new Date(range.start).getTime() + i * 86400000);
+        const dateStr = d.toISOString().slice(0, 10);
+        let disbursed = 0n;
+        let received = 0n;
+        for (const l of ops.loans || []) {
+          if (l.pledgeDate === dateStr) disbursed += BigInt(l.originalPrincipalPaise);
+        }
+        for (const p of paymentsList) {
+          const date = (p.paymentDate || p.createdAt || "").slice(0, 10);
+          if (date === dateStr) received += BigInt(p.amountPaise);
+        }
+        timeSeries.push({
+          date: dateStr,
+          disbursedPaise: disbursed.toString(),
+          receivedPaise: received.toString(),
+        });
+      }
+
+      const recentActivity: DashboardSummaryRecord["recentActivity"] = [];
+      for (const l of (ops.loans || []).slice(0, 5)) {
+        recentActivity.push({
+          id: `act_loan_${l.id}`,
+          type: "loan_issued",
+          ticketReference: l.ticketReference,
+          customerName: l.customerName || "Borrower",
+          amountPaise: l.originalPrincipalPaise,
+          timestamp: l.createdAt,
+        });
+      }
+      for (const p of (ops.payments || []).slice(0, 5)) {
+        recentActivity.push({
+          id: `act_pay_${p.id}`,
+          type: "payment_received",
+          ticketReference: p.ticketReference,
+          customerName: p.customerName || "Borrower",
+          amountPaise: p.amountPaise,
+          timestamp: p.createdAt,
+        });
+      }
+      recentActivity.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+
+      return {
+        outstandingPrincipalPaise,
+        activeLoansCount,
+        paymentsReceivedPeriodPaise: periodPayments.toString(),
+        heldPledgedItemsCount,
+        totalCollateralGoldGrams,
+        totalCollateralSilverGrams,
+        inactivityReviewCount: inactivityCount,
+        timeSeries,
+        recentActivity: recentActivity.slice(0, 10),
+      };
+    }
+
+    return scoped(scope, "dashboard:read", async (sql) => {
+      const range = getDateRange(period);
+
+      const [loanSummary] = await sql<
+        { outstandingPrincipalPaise: string; activeLoansCount: number }[]
+      >`
+        SELECT COALESCE(SUM(outstanding_principal_paise), 0)::text AS "outstandingPrincipalPaise",
+               COUNT(*)::int AS "activeLoansCount"
+        FROM pawn_loans
+        WHERE shop_id = ${scope.shopId} AND status = 'active'
+      `;
+
+      const [paymentSummary] = await sql<{ periodPaymentsPaise: string }[]>`
+        SELECT COALESCE(SUM(amount_paise), 0)::text AS "periodPaymentsPaise"
+        FROM pawn_payments
+        WHERE shop_id = ${scope.shopId} AND payment_date >= ${range.start} AND payment_date <= ${range.end}
+      `;
+
+      const draftItems = await sql<{ items: CollateralItem[] }[]>`
+        SELECT d.items
+        FROM pawn_drafts d
+        JOIN pawn_loans l ON l.pawn_draft_id = d.id
+        WHERE d.shop_id = ${scope.shopId} AND l.status = 'active'
+      `;
+
+      let heldCount = 0;
+      let goldGrams = 0;
+      let silverGrams = 0;
+      for (const row of draftItems) {
+        if (Array.isArray(row.items)) {
+          for (const item of row.items) {
+            heldCount++;
+            const w = parseFloat(item.grossWeight || "0") || 0;
+            if (item.metal === "gold") goldGrams += w;
+            else if (item.metal === "silver") silverGrams += w;
+          }
+        }
+      }
+
+      const [inactivityRow] = await sql<{ inactivityCount: number }[]>`
+        SELECT COUNT(*)::int AS "inactivityCount"
+        FROM pawn_loans l
+        LEFT JOIN (
+          SELECT loan_id, MAX(payment_date) AS max_pay
+          FROM pawn_payments
+          WHERE shop_id = ${scope.shopId}
+          GROUP BY loan_id
+        ) p ON p.loan_id = l.id
+        WHERE l.shop_id = ${scope.shopId}
+          AND l.status = 'active'
+          AND (CURRENT_DATE - COALESCE(p.max_pay, l.pledge_date)) >= 365
+      `;
+
+      const recentLoans = await sql<
+        {
+          id: string;
+          ticketReference: string;
+          customerName: string;
+          amountPaise: string;
+          createdAt: Date;
+        }[]
+      >`
+        SELECT l.id, l.ticket_reference AS "ticketReference", c.name AS "customerName",
+               l.original_principal_paise::text AS "amountPaise", l.created_at AS "createdAt"
+        FROM pawn_loans l
+        JOIN pawn_drafts d ON d.id = l.pawn_draft_id
+        JOIN customers c ON c.id = d.customer_id
+        WHERE l.shop_id = ${scope.shopId}
+        ORDER BY l.created_at DESC
+        LIMIT 5
+      `;
+
+      const recentPayments = await sql<
+        {
+          id: string;
+          ticketReference: string;
+          customerName: string;
+          amountPaise: string;
+          createdAt: Date;
+        }[]
+      >`
+        SELECT p.id, l.ticket_reference AS "ticketReference", c.name AS "customerName",
+               p.amount_paise::text AS "amountPaise", p.created_at AS "createdAt"
+        FROM pawn_payments p
+        JOIN pawn_loans l ON l.id = p.loan_id
+        JOIN pawn_drafts d ON d.id = l.pawn_draft_id
+        JOIN customers c ON c.id = d.customer_id
+        WHERE p.shop_id = ${scope.shopId}
+        ORDER BY p.created_at DESC
+        LIMIT 5
+      `;
+
+      const recentActivity: DashboardSummaryRecord["recentActivity"] = [
+        ...recentLoans.map((l) => ({
+          id: `act_loan_${l.id}`,
+          type: "loan_issued" as const,
+          ticketReference: l.ticketReference,
+          customerName: l.customerName,
+          amountPaise: l.amountPaise,
+          timestamp: toIsoDate(l.createdAt),
+        })),
+        ...recentPayments.map((p) => ({
+          id: `act_pay_${p.id}`,
+          type: "payment_received" as const,
+          ticketReference: p.ticketReference,
+          customerName: p.customerName,
+          amountPaise: p.amountPaise,
+          timestamp: toIsoDate(p.createdAt),
+        })),
+      ]
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, 10);
+
+      const daysCount = Math.max(
+        1,
+        Math.min(
+          31,
+          Math.floor((new Date(range.end).getTime() - new Date(range.start).getTime()) / 86400000) +
+            1,
+        ),
+      );
+      const timeSeries: DashboardSummaryRecord["timeSeries"] = [];
+      for (let i = 0; i < daysCount; i++) {
+        const d = new Date(new Date(range.start).getTime() + i * 86400000);
+        const dateStr = d.toISOString().slice(0, 10);
+        timeSeries.push({ date: dateStr, disbursedPaise: "0", receivedPaise: "0" });
+      }
+
+      return {
+        outstandingPrincipalPaise: loanSummary?.outstandingPrincipalPaise || "0",
+        activeLoansCount: loanSummary?.activeLoansCount || 0,
+        paymentsReceivedPeriodPaise: paymentSummary?.periodPaymentsPaise || "0",
+        heldPledgedItemsCount: heldCount,
+        totalCollateralGoldGrams: goldGrams.toFixed(3),
+        totalCollateralSilverGrams: silverGrams.toFixed(3),
+        inactivityReviewCount: inactivityRow?.inactivityCount || 0,
+        timeSeries,
+        recentActivity,
+      };
+    });
+  },
+
+  async getReports(scope: OperationsScope, query: ReportQueryInput): Promise<LiveReportData> {
+    const range = getDateRange(query.period, query.startDate, query.endDate);
+
+    if (scope.demoToken) {
+      const session = await demoService.getSession(scope.demoToken);
+      if (!session || session.shopId !== scope.shopId) throw new ForbiddenError();
+      const ops = session.operations;
+      const loans = ops.loans || [];
+      const payments = ops.payments || [];
+
+      let disbursedPaise = 0n;
+      let disbursedCount = 0;
+      for (const l of loans) {
+        if (l.pledgeDate >= range.start && l.pledgeDate <= range.end) {
+          disbursedPaise += BigInt(l.originalPrincipalPaise);
+          disbursedCount++;
+        }
+      }
+
+      let collectedPaise = 0n;
+      let principalCollectedPaise = 0n;
+      let interestCollectedPaise = 0n;
+      let paymentsCount = 0;
+      for (const p of payments) {
+        const d = (p.paymentDate || p.createdAt || "").slice(0, 10);
+        if (d >= range.start && d <= range.end) {
+          collectedPaise += BigInt(p.amountPaise);
+          paymentsCount++;
+        }
+      }
+
+      for (const a of ops.allocations || []) {
+        if (a.paymentDate >= range.start && a.paymentDate <= range.end) {
+          principalCollectedPaise += a.principalPaidPaise;
+          interestCollectedPaise += a.interestPaidPaise;
+        }
+      }
+
+      const settledCount = loans.filter((l) => l.status === "settled").length;
+      const activeDrafts = (ops.drafts || []).filter((d) =>
+        loans.some((l) => l.pawnDraftId === d.id && l.status === "active"),
+      );
+      let heldItemsCount = 0;
+      let goldGrams = 0;
+      let silverGrams = 0;
+      for (const d of activeDrafts) {
+        for (const item of d.items) {
+          heldItemsCount++;
+          const w = parseFloat(item.grossWeight || "0") || 0;
+          if (item.metal === "gold") goldGrams += w;
+          else if (item.metal === "silver") silverGrams += w;
+        }
+      }
+
+      return {
+        period: query.period,
+        startDate: range.start,
+        endDate: range.end,
+        totalDisbursedPaise: disbursedPaise.toString(),
+        totalDisbursedCount: disbursedCount,
+        totalPrincipalCollectedPaise: principalCollectedPaise.toString(),
+        totalInterestCollectedPaise: interestCollectedPaise.toString(),
+        totalCollectedPaise: collectedPaise.toString(),
+        totalPaymentsCount: paymentsCount,
+        totalSettledLoansCount: settledCount,
+        heldCollateralCount: heldItemsCount,
+        heldCollateralGoldGrams: goldGrams.toFixed(3),
+        heldCollateralSilverGrams: silverGrams.toFixed(3),
+        agedLoansCount: 0,
+        agedLoansPrincipalPaise: "0",
+        dailyPoints: [],
+      };
+    }
+
+    return scoped(scope, "reports:read", async (sql) => {
+      const [disbursedRow] = await sql<{ totalDisbursed: string; count: number }[]>`
+        SELECT COALESCE(SUM(original_principal_paise), 0)::text AS "totalDisbursed",
+               COUNT(*)::int AS "count"
+        FROM pawn_loans
+        WHERE shop_id = ${scope.shopId} AND pledge_date >= ${range.start} AND pledge_date <= ${range.end}
+      `;
+
+      const [collectedRow] = await sql<{ totalCollected: string; count: number }[]>`
+        SELECT COALESCE(SUM(amount_paise), 0)::text AS "totalCollected",
+               COUNT(*)::int AS "count"
+        FROM pawn_payments
+        WHERE shop_id = ${scope.shopId} AND payment_date >= ${range.start} AND payment_date <= ${range.end}
+      `;
+
+      const [allocRow] = await sql<{ principalPaid: string; interestPaid: string }[]>`
+        SELECT COALESCE(SUM(principal_paid_paise), 0)::text AS "principalPaid",
+               COALESCE(SUM(interest_paid_paise), 0)::text AS "interestPaid"
+        FROM pawn_payment_allocations a
+        JOIN pawn_payments p ON p.id = a.payment_id
+        WHERE p.shop_id = ${scope.shopId} AND p.payment_date >= ${range.start} AND p.payment_date <= ${range.end}
+      `;
+
+      const [settledRow] = await sql<{ count: number }[]>`
+        SELECT COUNT(*)::int AS "count"
+        FROM pawn_loans
+        WHERE shop_id = ${scope.shopId} AND status = 'settled'
+          AND updated_at::date >= ${range.start}::date AND updated_at::date <= ${range.end}::date
+      `;
+
+      const draftItems = await sql<{ items: CollateralItem[] }[]>`
+        SELECT d.items
+        FROM pawn_drafts d
+        JOIN pawn_loans l ON l.pawn_draft_id = d.id
+        WHERE d.shop_id = ${scope.shopId} AND l.status = 'active'
+      `;
+
+      let heldCount = 0;
+      let goldGrams = 0;
+      let silverGrams = 0;
+      for (const row of draftItems) {
+        if (Array.isArray(row.items)) {
+          for (const item of row.items) {
+            heldCount++;
+            const w = parseFloat(item.grossWeight || "0") || 0;
+            if (item.metal === "gold") goldGrams += w;
+            else if (item.metal === "silver") silverGrams += w;
+          }
+        }
+      }
+
+      const [agedRow] = await sql<{ count: number; totalPrincipal: string }[]>`
+        SELECT COUNT(*)::int AS "count",
+               COALESCE(SUM(outstanding_principal_paise), 0)::text AS "totalPrincipal"
+        FROM pawn_loans
+        WHERE shop_id = ${scope.shopId} AND status = 'active'
+          AND (CURRENT_DATE - pledge_date) >= 365
+      `;
+
+      return {
+        period: query.period,
+        startDate: range.start,
+        endDate: range.end,
+        totalDisbursedPaise: disbursedRow?.totalDisbursed || "0",
+        totalDisbursedCount: disbursedRow?.count || 0,
+        totalPrincipalCollectedPaise: allocRow?.principalPaid || "0",
+        totalInterestCollectedPaise: allocRow?.interestPaid || "0",
+        totalCollectedPaise: collectedRow?.totalCollected || "0",
+        totalPaymentsCount: collectedRow?.count || 0,
+        totalSettledLoansCount: settledRow?.count || 0,
+        heldCollateralCount: heldCount,
+        heldCollateralGoldGrams: goldGrams.toFixed(3),
+        heldCollateralSilverGrams: silverGrams.toFixed(3),
+        agedLoansCount: agedRow?.count || 0,
+        agedLoansPrincipalPaise: agedRow?.totalPrincipal || "0",
+        dailyPoints: [],
+      };
     });
   },
 
@@ -353,9 +964,11 @@ export const operationsRepository = {
       if (!customer) throw new NotFoundError("Customer not found.");
 
       const drafts = await sql<PawnDraft[]>`
-        SELECT ${sql.unsafe(draftColumns)} FROM pawn_drafts
-        WHERE shop_id = ${scope.shopId} AND customer_id = ${id}
-        ORDER BY created_at DESC
+        SELECT ${sql.unsafe(qualifiedDraftColumns)}, COALESCE(l.status, pawn_drafts.status) AS status
+        FROM pawn_drafts
+        LEFT JOIN pawn_loans l ON l.id = pawn_drafts.issued_loan_id
+        WHERE pawn_drafts.shop_id = ${scope.shopId} AND pawn_drafts.customer_id = ${id}
+        ORDER BY pawn_drafts.created_at DESC
       `;
 
       const payments = await sql<PaymentRecord[]>`
@@ -399,9 +1012,10 @@ export const operationsRepository = {
         })),
       );
 
-      const totalPrincipal = loans.length > 0
-        ? loans.reduce((sum, l) => sum + BigInt(l.outstandingPrincipalPaise || "0"), 0n)
-        : drafts.reduce((sum, d) => sum + BigInt(d.principalPaise || "0"), 0n);
+      const totalPrincipal =
+        loans.length > 0
+          ? loans.reduce((sum, l) => sum + BigInt(l.outstandingPrincipalPaise || "0"), 0n)
+          : drafts.reduce((sum, d) => sum + BigInt(d.principalPaise || "0"), 0n);
 
       return {
         ...customer,
@@ -484,10 +1098,13 @@ export const operationsRepository = {
     if (query.customerId && !uuid.test(query.customerId)) throw new NotFoundError();
     return scoped(scope, "pawns:read", async (sql) => {
       const records = await sql<PawnDraft[]>`
-        SELECT ${sql.unsafe(draftColumns)} FROM pawn_drafts WHERE shop_id = ${scope.shopId}
-          AND lower(reference) LIKE ${pattern(query.q)}
-          AND (${query.customerId ?? null}::uuid IS NULL OR customer_id = ${query.customerId ?? null}::uuid)
-        ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1} OFFSET ${(query.page - 1) * pageSize}
+        SELECT ${sql.unsafe(qualifiedDraftColumns)}, COALESCE(l.status, pawn_drafts.status) AS status
+        FROM pawn_drafts
+        LEFT JOIN pawn_loans l ON l.id = pawn_drafts.issued_loan_id
+        WHERE pawn_drafts.shop_id = ${scope.shopId}
+          AND lower(pawn_drafts.reference) LIKE ${pattern(query.q)}
+          AND (${query.customerId ?? null}::uuid IS NULL OR pawn_drafts.customer_id = ${query.customerId ?? null}::uuid)
+        ORDER BY pawn_drafts.created_at DESC, pawn_drafts.id DESC LIMIT ${pageSize + 1} OFFSET ${(query.page - 1) * pageSize}
       `;
       return pageResult(records, query.page);
     });
@@ -498,6 +1115,9 @@ export const operationsRepository = {
       const data = await demoData(scope);
       const draft = find(data.drafts, id);
       const loan = data.loans.find((l) => l.pawnDraftId === draft.id) || null;
+      if (loan && (loan.status === "settled" || loan.status === "closed")) {
+        draft.status = loan.status;
+      }
       return { ...draft, loan };
     }
     if (!uuid.test(id)) throw new NotFoundError();
@@ -512,6 +1132,9 @@ export const operationsRepository = {
           SELECT ${sql.unsafe(loanColumns)} FROM pawn_loans WHERE shop_id = ${scope.shopId} AND id = ${draft.issuedLoanId}
         `;
         draft.loan = loan || null;
+        if (loan && (loan.status === "settled" || loan.status === "closed")) {
+          draft.status = loan.status;
+        }
       } else {
         draft.loan = null;
       }
@@ -566,12 +1189,19 @@ export const operationsRepository = {
   ): Promise<PawnLoanRecord> {
     if (scope.demoToken) {
       const data = await demoData(scope);
-      const cached = checkDemoIdempotency<PawnLoanRecord>(data, idempotencyKey, "loan_issue", input);
+      const cached = checkDemoIdempotency<PawnLoanRecord>(
+        data,
+        idempotencyKey,
+        "loan_issue",
+        input,
+      );
       if (cached) return cached;
 
       const draft = find(data.drafts, input.pawnDraftId);
       if (draft.status === "issued" || draft.issuedLoanId) {
-        throw new ConflictError("This pawn ticket draft has already been issued as an active loan.");
+        throw new ConflictError(
+          "This pawn ticket draft has already been issued as an active loan.",
+        );
       }
       draft.status = "issued";
       const customer = data.customers.find((c) => c.id === draft.customerId);
@@ -622,8 +1252,10 @@ export const operationsRepository = {
 
       if (!uuid.test(input.pawnDraftId)) throw new NotFoundError("Pawn ticket draft not found.");
 
-      const [draft] = await sql<(PawnDraft & { customerName: string; status: string; issuedLoanId: string | null })[]>`
-        SELECT ${sql.unsafe(draftColumns)}, c.name AS "customerName"
+      const [draft] = await sql<
+        (PawnDraft & { customerName: string; status: string; issuedLoanId: string | null })[]
+      >`
+        SELECT ${sql.unsafe(qualifiedDraftColumns)}, c.name AS "customerName"
         FROM pawn_drafts
         JOIN customers c ON c.id = pawn_drafts.customer_id
         WHERE pawn_drafts.shop_id = ${scope.shopId} AND pawn_drafts.id = ${input.pawnDraftId}
@@ -643,7 +1275,9 @@ export const operationsRepository = {
       }
 
       if (draft.status === "issued" || draft.issuedLoanId) {
-        throw new ConflictError("This pawn ticket draft has already been issued as an active loan.");
+        throw new ConflictError(
+          "This pawn ticket draft has already been issued as an active loan.",
+        );
       }
 
       const [legacyPayment] = await sql<{ id: string }[]>`
@@ -747,7 +1381,7 @@ export const operationsRepository = {
     if (!uuid.test(id)) throw new NotFoundError("Loan not found.");
     return scoped(scope, "pawns:read", async (sql) => {
       const [loan] = await sql<(PawnLoanRecord & { customerName: string })[]>`
-        SELECT ${sql.unsafe(loanColumns)}, c.name AS "customerName"
+        SELECT ${sql.unsafe(qualifiedLoanColumns)}, c.name AS "customerName"
         FROM pawn_loans
         JOIN customers c ON c.id = pawn_loans.customer_id
         WHERE pawn_loans.shop_id = ${scope.shopId} AND pawn_loans.id = ${id}
@@ -805,7 +1439,9 @@ export const operationsRepository = {
       `;
       if (!loan) throw new NotFoundError("Loan not found.");
 
-      const allocations = await sql<{ principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]>`
+      const allocations = await sql<
+        { principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]
+      >`
         SELECT a.principal_paid_paise::text AS "principalPaidPaise",
                a.interest_paid_paise::text AS "interestPaidPaise",
                p.payment_date::text AS "paymentDate"
@@ -815,7 +1451,9 @@ export const operationsRepository = {
         ORDER BY p.payment_date ASC, a.created_at ASC
       `;
 
-      const quoteDate = asOfDate || new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const quoteDate =
+        asOfDate ||
+        new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
       const quote = calculateLoanQuote({
         originalPrincipalPaise: BigInt(loan.originalPrincipalPaise),
         outstandingPrincipalPaise: BigInt(loan.outstandingPrincipalPaise),
@@ -860,7 +1498,12 @@ export const operationsRepository = {
   ): Promise<PawnLoanRecord> {
     if (scope.demoToken) {
       const data = await demoData(scope);
-      const cached = checkDemoIdempotency<PawnLoanRecord>(data, idempotencyKey, "loan_settle", input);
+      const cached = checkDemoIdempotency<PawnLoanRecord>(
+        data,
+        idempotencyKey,
+        "loan_settle",
+        input,
+      );
       if (cached) return cached;
 
       const loan = find(data.loans, loanId);
@@ -884,6 +1527,8 @@ export const operationsRepository = {
       }
       loan.status = "settled";
       loan.settledAt = new Date().toISOString();
+      const draft = data.drafts.find((d) => d.id === loan.pawnDraftId);
+      if (draft) draft.status = "settled";
       recordDemoIdempotency(data, idempotencyKey, "loan_settle", input, 200, loan);
       await notificationService.createNotification({
         shopId: scope.shopId,
@@ -909,7 +1554,7 @@ export const operationsRepository = {
       if (cached) return cached;
 
       const [loan] = await sql<(PawnLoanRecord & { customerName: string })[]>`
-        SELECT ${sql.unsafe(loanColumns)}, c.name AS "customerName"
+        SELECT ${sql.unsafe(qualifiedLoanColumns)}, c.name AS "customerName"
         FROM pawn_loans
         JOIN customers c ON c.id = pawn_loans.customer_id
         WHERE pawn_loans.shop_id = ${scope.shopId} AND pawn_loans.id = ${loanId}
@@ -930,7 +1575,9 @@ export const operationsRepository = {
 
       if (loan.status === "settled") return loan;
 
-      const allocations = await sql<{ principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]>`
+      const allocations = await sql<
+        { principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]
+      >`
         SELECT a.principal_paid_paise::text AS "principalPaidPaise",
                a.interest_paid_paise::text AS "interestPaidPaise",
                p.payment_date::text AS "paymentDate"
@@ -939,7 +1586,9 @@ export const operationsRepository = {
         WHERE a.shop_id = ${scope.shopId} AND a.loan_id = ${loan.id}
       `;
 
-      const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(
+        new Date(),
+      );
       const quote = calculateLoanQuote({
         originalPrincipalPaise: BigInt(loan.originalPrincipalPaise),
         outstandingPrincipalPaise: BigInt(loan.outstandingPrincipalPaise),
@@ -969,6 +1618,12 @@ export const operationsRepository = {
       `;
       if (!updated) throw new AppError("Failed to update settlement status.", 500);
       updated.customerName = loan.customerName;
+
+      await sql`
+        UPDATE pawn_drafts
+        SET status = 'settled'
+        WHERE shop_id = ${scope.shopId} AND id = ${loan.pawnDraftId}
+      `;
 
       await recordIdempotency(sql, scope.shopId, idempotencyKey, "loan_settle", hash, 200, updated);
       await notificationService.createNotification({
@@ -1010,6 +1665,9 @@ export const operationsRepository = {
         );
       }
       const result = { success: true, releasedCount: input.itemIds.length };
+      loan.status = "closed";
+      const draft = data.drafts.find((d) => d.id === loan.pawnDraftId);
+      if (draft) draft.status = "closed";
       recordDemoIdempotency(data, idempotencyKey, "collateral_release", input, 200, result);
       await notificationService.createNotification({
         shopId: scope.shopId,
@@ -1034,8 +1692,8 @@ export const operationsRepository = {
       );
       if (cached) return cached;
 
-      const [loan] = await sql<{ id: string; status: string }[]>`
-        SELECT id, status FROM pawn_loans
+      const [loan] = await sql<{ id: string; status: string; pawnDraftId: string }[]>`
+        SELECT id, status, pawn_draft_id AS "pawnDraftId" FROM pawn_loans
         WHERE shop_id = ${scope.shopId} AND id = ${loanId}
       `;
       if (!loan) throw new NotFoundError("Loan not found.");
@@ -1061,7 +1719,32 @@ export const operationsRepository = {
       `;
 
       const result = { success: true, releasedCount: updated.length };
-      await recordIdempotency(sql, scope.shopId, idempotencyKey, "collateral_release", hash, 200, result);
+
+      const [remainingItems] = await sql<{ count: number }[]>`
+        SELECT count(*)::int AS count
+        FROM collateral_items
+        WHERE shop_id = ${scope.shopId} AND loan_id = ${loan.id} AND custody_status != 'released'
+      `;
+      if (remainingItems && remainingItems.count === 0) {
+        await sql`
+          UPDATE pawn_drafts SET status = 'closed'
+          WHERE shop_id = ${scope.shopId} AND id = ${loan.pawnDraftId}
+        `;
+        await sql`
+          UPDATE pawn_loans SET status = 'closed', updated_at = now()
+          WHERE shop_id = ${scope.shopId} AND id = ${loan.id}
+        `;
+      }
+
+      await recordIdempotency(
+        sql,
+        scope.shopId,
+        idempotencyKey,
+        "collateral_release",
+        hash,
+        200,
+        result,
+      );
       await notificationService.createNotification({
         shopId: scope.shopId,
         kind: "pawn_collateral_released",
@@ -1104,12 +1787,15 @@ export const operationsRepository = {
           status: "held",
         }));
       });
-      return demoPage(allItems, query, (rec, term) =>
-        (!query.metal || rec.metal === query.metal) &&
-        (!query.category || rec.category === query.category) &&
-        [rec.description, rec.reference, rec.customerName, rec.category].some((v) =>
-          v.toLowerCase().includes(term),
-        ),
+      return demoPage(
+        allItems,
+        query,
+        (rec, term) =>
+          (!query.metal || rec.metal === query.metal) &&
+          (!query.category || rec.category === query.category) &&
+          [rec.description, rec.reference, rec.customerName, rec.category].some((v) =>
+            v.toLowerCase().includes(term),
+          ),
       );
     }
     return scoped(scope, "inventory:read", async (sql) => {
@@ -1119,9 +1805,7 @@ export const operationsRepository = {
 
       if (hasItems && hasItems.count > 0) {
         const match = pattern(query.q);
-        const rows = await sql<
-          (InventoryItemRecord & { custodyStatus: string })[]
-        >`
+        const rows = await sql<(InventoryItemRecord & { custodyStatus: string })[]>`
           SELECT ci.id, ci.pawn_draft_id AS "pawnDraftId",
                  COALESCE(l.ticket_reference, d.reference) AS reference,
                  COALESCE(l.customer_id, d.customer_id) AS "customerId",
@@ -1147,10 +1831,8 @@ export const operationsRepository = {
         return pageResult(rows, query.page);
       }
 
-      const drafts = await sql<
-        (PawnDraft & { customerName: string })[]
-      >`
-        SELECT ${sql.unsafe(draftColumns)}, c.name AS "customerName"
+      const drafts = await sql<(PawnDraft & { customerName: string })[]>`
+        SELECT ${sql.unsafe(qualifiedDraftColumns)}, c.name AS "customerName"
         FROM pawn_drafts
         JOIN customers c ON c.id = pawn_drafts.customer_id
         WHERE pawn_drafts.shop_id = ${scope.shopId}
@@ -1235,7 +1917,12 @@ export const operationsRepository = {
 
     if (scope.demoToken) {
       const data = await demoData(scope);
-      const cached = checkDemoIdempotency<PaymentRecord>(data, idempotencyKey, "payment_post", input);
+      const cached = checkDemoIdempotency<PaymentRecord>(
+        data,
+        idempotencyKey,
+        "payment_post",
+        input,
+      );
       if (cached) return cached;
 
       let draft: PawnDraft;
@@ -1327,7 +2014,7 @@ export const operationsRepository = {
         if (!uuid.test(loanId)) throw new NotFoundError("Loan not found.");
 
         const [loan] = await sql<(PawnLoanRecord & { customerName: string })[]>`
-          SELECT ${sql.unsafe(loanColumns)}, c.name AS "customerName"
+          SELECT ${sql.unsafe(qualifiedLoanColumns)}, c.name AS "customerName"
           FROM pawn_loans
           JOIN customers c ON c.id = pawn_loans.customer_id
           WHERE pawn_loans.shop_id = ${scope.shopId} AND pawn_loans.id = ${loanId}
@@ -1354,7 +2041,9 @@ export const operationsRepository = {
           );
         }
 
-        const allocations = await sql<{ principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]>`
+        const allocations = await sql<
+          { principalPaidPaise: string; interestPaidPaise: string; paymentDate: string }[]
+        >`
           SELECT a.principal_paid_paise::text AS "principalPaidPaise",
                  a.interest_paid_paise::text AS "interestPaidPaise",
                  p.payment_date::text AS "paymentDate"
@@ -1433,7 +2122,10 @@ export const operationsRepository = {
           amountPaise: bigint;
         }[] = [
           {
-            accountCode: input.paymentMethod === "bank_transfer" || input.paymentMethod === "upi" ? "bank" : "cash",
+            accountCode:
+              input.paymentMethod === "bank_transfer" || input.paymentMethod === "upi"
+                ? "bank"
+                : "cash",
             direction: "debit",
             amountPaise: paymentAmount,
           },
@@ -1465,7 +2157,15 @@ export const operationsRepository = {
           entries: journalEntriesList,
         });
 
-        await recordIdempotency(sql, scope.shopId, idempotencyKey, "payment_post", hash, 201, payment);
+        await recordIdempotency(
+          sql,
+          scope.shopId,
+          idempotencyKey,
+          "payment_post",
+          hash,
+          201,
+          payment,
+        );
         await notificationService.createNotification({
           shopId: scope.shopId,
           kind: "pawn_payment_received",
@@ -1513,7 +2213,15 @@ export const operationsRepository = {
       payment.ticketReference = draft.reference;
       payment.customerName = draft.customerName;
 
-      await recordIdempotency(sql, scope.shopId, idempotencyKey, "payment_post", hash, 201, payment);
+      await recordIdempotency(
+        sql,
+        scope.shopId,
+        idempotencyKey,
+        "payment_post",
+        hash,
+        201,
+        payment,
+      );
       return payment;
     });
   },
