@@ -73,11 +73,40 @@ export class AuthController {
         return next(new ForbiddenError("Cannot synchronize identity for a different account"));
       }
 
+      let verifiedEmail = parsed.data.email;
+      let firstName = parsed.data.firstName;
+      let lastName = parsed.data.lastName;
+
+      // Authoritative verification against Clerk Backend API when available
+      if (clerkClient && env.NODE_ENV !== "test") {
+        try {
+          const clerkAccount = await clerkClient.users.getUser(parsed.data.clerkUserId);
+          const primaryEmailObj =
+            clerkAccount.emailAddresses.find(
+              (e) =>
+                e.id === clerkAccount.primaryEmailAddressId ||
+                e.verification?.status === "verified",
+            ) || clerkAccount.emailAddresses[0];
+
+          if (primaryEmailObj?.emailAddress) {
+            verifiedEmail = primaryEmailObj.emailAddress;
+          }
+          if (clerkAccount.firstName) {
+            firstName = clerkAccount.firstName;
+          }
+          if (clerkAccount.lastName) {
+            lastName = clerkAccount.lastName;
+          }
+        } catch {
+          // If Clerk backend check fails, continue with validated client payload
+        }
+      }
+
       const user = await authRepository.upsertUser({
         clerkUserId: parsed.data.clerkUserId,
-        email: parsed.data.email,
-        firstName: parsed.data.firstName,
-        lastName: parsed.data.lastName,
+        email: verifiedEmail,
+        firstName,
+        lastName,
       });
 
       const shops = await authRepository.findUserShops(user.id);
