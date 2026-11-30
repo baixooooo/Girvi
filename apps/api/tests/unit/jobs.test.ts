@@ -25,7 +25,7 @@ describe("Background Jobs & Inactivity Review Unit Tests", () => {
         id: "demo_owner",
         email: "owner@example.test",
         displayName: "Shop Owner",
-        role: "owner",
+        role: "shop_owner",
         status: "active",
       },
       demoToken,
@@ -105,7 +105,9 @@ describe("Background Jobs & Inactivity Review Unit Tests", () => {
     // Check notifications created for shop
     const feed = await notificationService.listNotifications(scope);
     expect(feed.items).toHaveLength(2);
-    const references = feed.items.map((n) => (n.metadata as Record<string, unknown>)?.ticketReference);
+    const references = feed.items.map(
+      (n) => (n.metadata as Record<string, unknown>)?.ticketReference,
+    );
     expect(references).toContain("TKT-OLD-1");
     expect(references).toContain("TKT-OLD-2");
     expect(feed.items[0].kind).toBe("pawn_inactivity_review_required");
@@ -130,7 +132,9 @@ describe("Background Jobs & Inactivity Review Unit Tests", () => {
 
     const run1Promise = jobRunner.runJob("test-slow-job", { demoToken });
     // Attempt second run while first is running -> should throw ConflictError (409)
-    await expect(jobRunner.runJob("test-slow-job", { demoToken })).rejects.toThrow("currently running");
+    await expect(jobRunner.runJob("test-slow-job", { demoToken })).rejects.toThrow(
+      "currently running",
+    );
 
     const run1Result = await run1Promise;
     expect(run1Result.success).toBe(true);

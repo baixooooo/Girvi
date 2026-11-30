@@ -22,7 +22,7 @@ describe("NotificationService Unit Tests", () => {
         id: "demo_owner",
         email: "owner@example.test",
         displayName: "Shop Owner",
-        role: "owner",
+        role: "shop_owner",
         status: "active",
       },
       demoToken,
@@ -134,7 +134,7 @@ describe("NotificationService Unit Tests", () => {
         id: "demo_owner_2",
         email: "owner2@example.test",
         displayName: "Shop Owner 2",
-        role: "owner",
+        role: "shop_owner",
         status: "active",
       },
       demoToken: otherShop.token,
@@ -155,5 +155,27 @@ describe("NotificationService Unit Tests", () => {
     const feed2 = await notificationService.listNotifications(otherScope);
     expect(feed2.items).toHaveLength(1);
     expect(feed2.items[0].title).toBe("Shop 2 Notification");
+  });
+
+  it("paginates notifications according to limit while preserving total unread count", async () => {
+    for (let i = 1; i <= 5; i++) {
+      await notificationService.createNotification({
+        shopId: demoShopId,
+        kind: "pawn_loan_issued",
+        title: `Loan Notification ${i}`,
+        message: `Message for loan ${i}`,
+        demoToken,
+      });
+    }
+
+    const feed = await notificationService.listNotifications(scope, 2);
+    expect(feed.items).toHaveLength(2);
+    expect(feed.unreadCount).toBe(5);
+  });
+
+  it("validates notification ID format on markAsRead", async () => {
+    await expect(notificationService.markAsRead(scope, "invalid-not-a-uuid")).rejects.toThrow(
+      "Notification not found.",
+    );
   });
 });

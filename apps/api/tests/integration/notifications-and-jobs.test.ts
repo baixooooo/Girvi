@@ -177,19 +177,65 @@ describe("Notifications & Background Jobs Integration", () => {
     const unauthList = await request(app).get("/api/v1/jobs");
     expect(unauthList.status).toBe(401);
 
-    const unauthRun = await request(app).post("/api/v1/jobs/run").send({ jobName: "pawn-inactivity-review" });
+    const unauthRun = await request(app)
+      .post("/api/v1/jobs/run")
+      .send({ jobName: "pawn-inactivity-review" });
     expect(unauthRun.status).toBe(401);
 
-    // 2. Authorized request with X-Scheduler-Secret
-    const authList = await request(app)
+    // 2. Request with invalid secret fails with 401
+    const invalidSecretList = await request(app)
       .get("/api/v1/jobs")
-      .set("X-Scheduler-Secret", DEV_SECRET);
+      .set("X-Scheduler-Secret", "wrong-secret-token");
+    expect(invalidSecretList.status).toBe(401);
+
+    const invalidBearerRun = await request(app)
+      .post("/api/v1/jobs/run")
+      .set("Authorization", "Bearer wrong-bearer-token")
+      .send({ jobName: "pawn-inactivity-review" });
+    expect(invalidBearerRun.status).toBe(401);
+
+    // 3. Authorized request with X-Scheduler-Secret
+    const authList = await request(app).get("/api/v1/jobs").set("X-Scheduler-Secret", DEV_SECRET);
     expect(authList.status).toBe(200);
     const names = authList.body.data.map((j: { name: string }) => j.name);
     expect(names).toContain("pawn-inactivity-review");
 
-    // 3. Trigger specific job execution via POST /api/v1/jobs/:name/run
+    // 4. Authorized request with Bearer authorization header
+    const bearerList = await request(app)
+      .get("/api/v1/jobs")
+      .set("Authorization", `Bearer ${DEV_SECRET}`);
+    expect(bearerList.status).toBe(200);
+
+    // 5. Validation error on malformed or unregistered jobName returns 400
+    const malformedRun = await request(app)
+      .post("/api/v1/jobs/run")
+      .set("X-Scheduler-Secret", DEV_SECRET)
+      .send({ jobName: "", asOfDate: "not-a-date" });
+    expect(malformedRun.status).toBe(400);
+
+    const unregisteredRun = await request(app)
+      .post("/api/v1/jobs/run")
+      .set("X-Scheduler-Secret", DEV_SECRET)
+      .send({ jobName: "non-existent-cron-job" });
+    expect(unregisteredRun.status).toBe(400);
+
+    // 6. Unknown named job execution via :name/run returns 404
+    const unknownRun = await request(app)
+      .post("/api/v1/jobs/non-existent-cron-job/run")
+      .set("X-Scheduler-Secret", DEV_SECRET);
+    expect(unknownRun.status).toBe(404);
+
+    // 7. Trigger job execution via general POST /api/v1/jobs/run
     const session = await createDemoSession();
+    const genericRunRes = await request(app)
+      .post("/api/v1/jobs/run")
+      .set("Authorization", `Bearer ${DEV_SECRET}`)
+      .set("X-Demo-Token", session.token)
+      .send({ jobName: "pawn-inactivity-review", asOfDate: "2026-11-22" });
+    expect(genericRunRes.status).toBe(200);
+    expect(genericRunRes.body.data.success).toBe(true);
+
+    // 8. Trigger specific job execution via POST /api/v1/jobs/:name/run
     const runRes = await request(app)
       .post("/api/v1/jobs/pawn-inactivity-review/run")
       .set("X-Scheduler-Secret", DEV_SECRET)
