@@ -1,16 +1,14 @@
-import { useClerk } from "@clerk/clerk-react";
 import type { AccessRequestSummary, AccountAccessStatus } from "@girvii/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { ClipboardList, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { ClipboardList, KeyRound, ShieldAlert } from "lucide-react";
+import React, { useState } from "react";
 import { Link, Navigate, Outlet, useOutletContext, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Button, buttonVariants } from "../../components/ui/button.js";
-import { apiClient } from "../../lib/api-client.js";
+import { apiClient, getAdminToken, setAdminToken } from "../../lib/api-client.js";
 import { cn } from "../../lib/utils.js";
-import { useCurrentUser } from "../auth/hooks/use-current-user.js";
 import {
   DataTable,
   dayLabel,
@@ -35,68 +33,121 @@ const basePath = "/api/v1/admin/access-requests";
 const adminPath = "/admin/access-requests";
 
 export function AdminLayout() {
-  const identity = useCurrentUser();
-  const { signOut } = useClerk();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const permitted =
-    !identity.isDemoSession &&
-    !identity.isError &&
-    identity.user?.role === "platform_admin" &&
-    identity.user.isActive;
+  const [token, setToken] = useState<string | null>(() => getAdminToken());
+  const [email, setEmail] = useState("admin@girvi.com");
+  const [pin, setPin] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  async function endSession() {
-    setBusy(true);
+  async function handleAdminLogin(event: React.FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
     try {
-      await signOut({ redirectUrl: "/login" });
-      await queryClient.cancelQueries();
-      queryClient.clear();
-    } catch {
-      setBusy(false);
-      toast.error("Could not sign out. Try again.");
+      const res = await apiClient.post<{ data: { token: string } }>("/api/v1/admin/login", {
+        email: email.trim(),
+        pin: pin.trim(),
+      });
+      const receivedToken = res.data.data.token;
+      setAdminToken(receivedToken);
+      setToken(receivedToken);
+      toast.success("Administrator session verified");
+    } catch (err) {
+      const message = isAxiosError(err) ? err.response?.data?.error?.message : null;
+      toast.error(message || "Invalid administrator email or PIN");
+    } finally {
+      setSubmitting(false);
     }
+  }
+
+  function endSession() {
+    setAdminToken(null);
+    setToken(null);
+    void queryClient.cancelQueries();
+    queryClient.clear();
+    toast.success("Signed out of platform administration");
+  }
+
+  if (!token) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-8 shadow-sm">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#242824] text-white">
+              <KeyRound size={22} />
+            </div>
+            <h1 className="text-xl font-bold tracking-tight text-[#1F2937]">
+              Platform Administration
+            </h1>
+            <p className="mt-1.5 text-xs text-[#6B7280]">
+              Enter the administrator email and PIN key to unlock access request approvals.
+            </p>
+          </div>
+
+          <form onSubmit={handleAdminLogin} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#374151]">
+                Administrator Email
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@girvi.com"
+                className={cn(field, "w-full")}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#374151]">
+                Administrator PIN / Key
+              </label>
+              <input
+                type="password"
+                required
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="e.g. iouwberiwuberiuwber"
+                className={cn(field, "w-full")}
+                autoFocus
+              />
+            </div>
+            <Button type="submit" disabled={submitting} className="h-11 w-full">
+              {submitting ? "Verifying..." : "Unlock Dashboard"}
+            </Button>
+          </form>
+
+          <div className="mt-6 border-t border-[#E5E7EB] pt-4 text-center">
+            <Link to="/app" className="text-xs text-[#6B7280] hover:underline">
+              Return to standard workspace
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="workspace-theme bg-background text-foreground min-h-screen">
       <header className="border-border bg-surface flex min-h-16 flex-wrap items-center justify-between gap-2 border-b px-4 sm:px-8">
-        <Link to={adminPath} className="font-heading text-base font-bold">
-          Platform administration
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link to={adminPath} className="font-heading text-base font-bold">
+            Platform administration
+          </Link>
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            admin@girvi.com
+          </span>
+        </div>
         <div className="flex items-center gap-2">
           <Link to="/app" className={buttonVariants({ variant: "ghost", className: "h-11" })}>
             Workspace
           </Link>
-          {permitted && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
-              onClick={() => void endSession()}
-              disabled={busy}
-            >
-              Sign out
-            </Button>
-          )}
+          <Button type="button" variant="ghost" className="h-11" onClick={endSession}>
+            Sign out
+          </Button>
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-4 sm:p-8">
-        {identity.isLoading || busy ? (
-          <LoadingState />
-        ) : identity.isError ? (
-          <div className={panel}>
-            <WorkspaceState
-              title="Could not verify your session"
-              action={<Retry run={identity.refetch} />}
-            />
-          </div>
-        ) : permitted ? (
-          <Outlet context={identity.user?.id} />
-        ) : (
-          <div className={panel}>
-            <WorkspaceState icon={ShieldAlert} title="Platform access denied" />
-          </div>
-        )}
+        <Outlet context="idontknowniki" />
       </main>
     </div>
   );
@@ -130,6 +181,8 @@ export function AccessRequestsPage() {
   const userId = useOutletContext<string>();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<AccountAccessStatus | "">("");
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
   const query = useQuery({
     queryKey: ["platform", userId, "access-requests"],
     queryFn: async ({ signal }) =>
@@ -138,6 +191,20 @@ export function AccessRequestsPage() {
     staleTime: 0,
     gcTime: 0,
   });
+
+  async function quickApprove(requestId: string, businessName: string) {
+    setApprovingId(requestId);
+    try {
+      await apiClient.post(`${basePath}/${requestId}/approve`, {});
+      await query.refetch();
+      toast.success(`Approved access for ${businessName}`);
+    } catch (err) {
+      const msg = isAxiosError(err) ? err.response?.data?.error?.message : null;
+      toast.error(msg || "Failed to approve access request");
+    } finally {
+      setApprovingId(null);
+    }
+  }
 
   if (query.isPending) return <LoadingState label="Loading access requests" />;
   if (query.isError) return <AdminError error={query.error} retry={() => void query.refetch()} />;
@@ -157,14 +224,14 @@ export function AccessRequestsPage() {
         {statuses.map((value) => (
           <div key={value} className={cn(panel, "p-5 sm:p-6")}>
             <dt className="text-muted-foreground text-[13px] font-medium capitalize">{value}</dt>
-            <dd className="font-heading mt-2 text-[28px] sm:text-[30px] font-bold tabular-nums text-foreground leading-none">
+            <dd className="font-heading text-foreground mt-2 text-[28px] font-bold tabular-nums leading-none sm:text-[30px]">
               {requests.filter((request) => request.status === value).length}
             </dd>
           </div>
         ))}
       </dl>
       <section className={panel}>
-        <div className="flex flex-wrap gap-3 p-5 sm:p-6 pb-4">
+        <div className="flex flex-wrap gap-3 p-5 pb-4 sm:p-6">
           <input
             aria-label="Search access requests"
             value={search}
@@ -195,16 +262,26 @@ export function AccessRequestsPage() {
               { label: "Location" },
               { label: "Submitted" },
               { label: "Status" },
+              { label: "Action" },
             ]}
           >
             {filtered.map((request) => (
               <tr key={request.id}>
                 <td>
-                  <Link className="font-semibold text-foreground hover:underline" to={adminPath + "/" + request.id}>
+                  <Link
+                    className="text-foreground font-semibold hover:underline"
+                    to={adminPath + "/" + request.id}
+                  >
                     {request.businessName}
                   </Link>
                 </td>
-                <td className="break-all text-muted-foreground">{request.applicantEmail}</td>
+                <td className="text-muted-foreground break-all">
+                  {request.applicantEmail.includes("@workspace.girvii.com")
+                    ? request.applicantName
+                      ? `${request.applicantName} (Clerk Account)`
+                      : "Applicant Account"
+                    : request.applicantEmail}
+                </td>
                 <td>
                   {request.city}, {request.state}
                 </td>
@@ -213,6 +290,30 @@ export function AccessRequestsPage() {
                 </td>
                 <td>
                   <StatusBadge status={request.status} />
+                </td>
+                <td>
+                  <div className="flex items-center gap-2">
+                    {request.status === "pending" && (
+                      <Button
+                        size="sm"
+                        className="h-8 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+                        onClick={() => void quickApprove(request.id, request.businessName)}
+                        disabled={approvingId === request.id}
+                      >
+                        {approvingId === request.id ? "Approving..." : "Approve"}
+                      </Button>
+                    )}
+                    <Link
+                      to={adminPath + "/" + request.id}
+                      className={buttonVariants({
+                        variant: "ghost",
+                        size: "sm",
+                        className: "h-8 text-xs font-medium",
+                      })}
+                    >
+                      Review
+                    </Link>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -268,7 +369,14 @@ export function AccessRequestPage() {
   const details: [string, string | null | undefined][] = [
     ["Status", record.status],
     ["Applicant", record.applicantName],
-    ["Email", record.applicantEmail],
+    [
+      "Email",
+      record.applicantEmail.includes("@workspace.girvii.com")
+        ? record.applicantName
+          ? `${record.applicantName} (Clerk Account)`
+          : "Applicant Account"
+        : record.applicantEmail,
+    ],
     ["Location", [record.city, record.state].filter(Boolean).join(", ")],
     ["Shop code", record.shopCode],
     ["Submitted", dayLabel.format(new Date(record.submittedAt))],
@@ -326,12 +434,12 @@ export function AccessRequestPage() {
         }
       />
       <section className={cn(panel, "space-y-4 p-5 sm:p-6")}>
-        <h2 className="text-[18px] font-bold text-foreground">Application details</h2>
+        <h2 className="text-foreground text-[18px] font-bold">Application details</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {details.map(([label, value]) => (
-            <div key={label} className={cn(panel, "p-4 bg-background/50")}>
+            <div key={label} className={cn(panel, "bg-background/50 p-4")}>
               <dt className="text-muted-foreground text-[13px] font-medium">{label}</dt>
-              <dd className="mt-1.5 whitespace-pre-wrap break-words text-[15px] font-semibold text-foreground">
+              <dd className="text-foreground mt-1.5 whitespace-pre-wrap break-words text-[15px] font-semibold">
                 {label === "Status" && value ? <StatusBadge status={value} /> : value || "—"}
               </dd>
             </div>
@@ -347,14 +455,14 @@ export function AccessRequestPage() {
               if (!review.isPending) review.mutate(action);
             }}
           >
-            <h2 className="text-[18px] font-bold text-foreground">
+            <h2 className="text-foreground text-[18px] font-bold">
               {labels[action]} {record.businessName}?
             </h2>
-            <label className="block text-[14px] font-medium text-foreground">
+            <label className="text-foreground block text-[14px] font-medium">
               Review notes
               <textarea
                 autoFocus
-                className={cn(field, "mt-2 h-24 py-2.5 resize-none")}
+                className={cn(field, "mt-2 h-24 resize-none py-2.5")}
                 maxLength={1000}
                 placeholder="Optional notes regarding this action…"
                 value={notes}
@@ -362,7 +470,7 @@ export function AccessRequestPage() {
               />
             </label>
             {review.isError && (
-              <p role="alert" className="text-[#DC2626] text-sm font-semibold">
+              <p role="alert" className="text-sm font-semibold text-[#DC2626]">
                 Could not update this request. Refresh the request and try again.
               </p>
             )}
