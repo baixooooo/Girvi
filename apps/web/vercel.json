@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "pnpm run build",
+  "buildCommand": "pnpm --filter @girvii/web... run build",
   "installCommand": "pnpm install",
   "outputDirectory": "dist",
   "rewrites": [
