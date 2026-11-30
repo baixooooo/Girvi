@@ -14,6 +14,12 @@ const envSchema = z.object({
   CLERK_SECRET_KEY: z.string().optional(),
   CLERK_PUBLISHABLE_KEY: z.string().optional(),
   CLERK_WEBHOOK_SECRET: z.string().optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_URL: z.string().optional(),
+  ADMIN_PIN: z.string().default("iouwberiwuberiuwber"),
+  ADMIN_EMAIL: z.string().default("admin@girvi.com"),
 });
 
 export type Env = z.infer<typeof envSchema>;
