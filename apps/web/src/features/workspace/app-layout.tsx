@@ -25,7 +25,6 @@ import {
   RotateCcw,
   Search,
   Settings,
-  Shield,
   ShieldCheck,
   Store,
   UserCheck,
@@ -186,8 +185,6 @@ export function AppLayout() {
   const defaultShop = shops.find((membership) => can(membership, "dashboard:read")) ?? shops[0];
   if (!shopId && defaultShop) return <Navigate to={shopPath(defaultShop.shopId)} replace />;
   const shop = shops.find((membership) => membership.shopId === shopId);
-  if (!shop && !shopId && !identity.isDemoSession && identity.user.role === "platform_admin")
-    return <Navigate to="/admin" replace />;
   if (!shop) {
     return (
       <AccessState
@@ -250,7 +247,9 @@ function ShopShell({
       .filter((page) => can(shop, page.permission))
       .map((page) => ({
         ...page,
-        live: page.mode === "all" || (demo ? page.mode === "demo" : page.mode === "member"),
+        live:
+          page.mode === "all" ||
+          (demo ? (page.mode as string) === "demo" : (page.mode as string) === "member"),
       })),
   }));
   const activeBreadcrumbs = matches.flatMap(({ handle, pathname: path }) =>
@@ -260,7 +259,7 @@ function ShopShell({
     ? "Demo visitor"
     : clerkUser?.fullName ||
       [user.firstName, user.lastName].filter(Boolean).join(" ") ||
-      user.email;
+      (user.email.includes("@workspace.girvii.com") ? "Shop Owner" : user.email);
   const initials = demo
     ? "D"
     : accountName
@@ -356,7 +355,11 @@ function ShopShell({
                 <path d="M12 4V8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </span>
-            {open && <span className="font-heading text-[18px] font-bold tracking-tight text-foreground">Girvii</span>}
+            {open && (
+              <span className="font-heading text-foreground text-[18px] font-bold tracking-tight">
+                Girvii
+              </span>
+            )}
           </Link>
           {mobile && (
             <button
@@ -384,7 +387,9 @@ function ShopShell({
                 {open && (
                   <>
                     <span className="min-w-0 flex-1 py-1">
-                      <span className="block truncate text-[13px] font-bold text-foreground">{shop.shopName}</span>
+                      <span className="text-foreground block truncate text-[13px] font-bold">
+                        {shop.shopName}
+                      </span>
                       {shop.shopCode && (
                         <span className="text-muted-foreground block truncate text-xs">
                           {shop.shopCode}
@@ -457,7 +462,7 @@ function ShopShell({
                             title={title + " is unavailable"}
                             className={cn(
                               menuRow,
-                              "text-muted-foreground/60 font-medium hover:bg-transparent cursor-not-allowed",
+                              "text-muted-foreground/60 cursor-not-allowed font-medium hover:bg-transparent",
                               !open ? "justify-center px-0" : "px-3",
                             )}
                           >
@@ -484,7 +489,7 @@ function ShopShell({
             aria-label="Help and support"
             className={cn(
               menuRow,
-              "text-muted-foreground hover:text-foreground font-medium text-[14px]",
+              "text-muted-foreground hover:text-foreground text-[14px] font-medium",
               !open ? "justify-center px-0" : "px-3",
             )}
           >
@@ -502,7 +507,7 @@ function ShopShell({
               onClick={toggleSidebar}
               className={cn(
                 menuRow,
-                "text-muted-foreground hover:text-foreground font-medium text-[14px]",
+                "text-muted-foreground hover:text-foreground text-[14px] font-medium",
                 !open ? "justify-center px-0" : "px-3",
               )}
             >
@@ -510,7 +515,10 @@ function ShopShell({
                 <PanelLeftClose
                   size={18}
                   aria-hidden="true"
-                  className={cn("shrink-0 transition-transform duration-220", !open && "rotate-180")}
+                  className={cn(
+                    "duration-220 shrink-0 transition-transform",
+                    !open && "rotate-180",
+                  )}
                 />
               </span>
               {open && <SidebarLabel>Collapse sidebar</SidebarLabel>}
@@ -527,13 +535,13 @@ function ShopShell({
     <div className="workspace-theme bg-background text-foreground flex min-h-screen">
       <a
         href="#workspace-content"
-        className="bg-primary text-primary-foreground sr-only z-50 rounded-lg p-3 font-semibold focus:not-sr-only focus:fixed focus:left-3 focus:top-3 shadow-md"
+        className="bg-primary text-primary-foreground sr-only z-50 rounded-lg p-3 font-semibold shadow-md focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Skip to content
       </a>
       <aside
         className={cn(
-          "border-border bg-surface sticky top-0 z-30 hidden h-screen shrink-0 border-r transition-[width] duration-220 ease-spring lg:block",
+          "border-border bg-surface duration-220 ease-spring sticky top-0 z-30 hidden h-screen shrink-0 border-r transition-[width] lg:block",
           expanded ? "w-[248px]" : "w-[72px]",
         )}
       >
@@ -565,18 +573,21 @@ function ShopShell({
                       {index > 0 && (
                         <ChevronRight
                           size={13}
-                          className="text-[#98A2B3] hidden shrink-0 sm:block"
+                          className="hidden shrink-0 text-[#98A2B3] sm:block"
                           aria-hidden="true"
                         />
                       )}
                       {current ? (
-                        <span aria-current="page" className="truncate font-semibold text-foreground">
+                        <span
+                          aria-current="page"
+                          className="text-foreground truncate font-semibold"
+                        >
                           {label}
                         </span>
                       ) : (
                         <Link
                           to={path}
-                          className="text-muted-foreground hover:text-foreground font-medium truncate transition-colors"
+                          className="text-muted-foreground hover:text-foreground truncate font-medium transition-colors"
                         >
                           {label}
                         </Link>
@@ -595,7 +606,7 @@ function ShopShell({
               className="text-muted-foreground hover:text-foreground hover:bg-muted/70 focus-visible:ring-ring sm:border-border sm:bg-background flex h-[42px] items-center gap-2.5 rounded-lg border border-transparent px-3 text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2"
             >
               <Search size={16} aria-hidden="true" />
-              <span className="hidden sm:block text-[13px] font-medium">Search</span>
+              <span className="hidden text-[13px] font-medium sm:block">Search</span>
               <kbd className="border-border bg-surface ml-3 hidden rounded border px-1.5 py-0.5 font-mono text-[11px] text-[#98A2B3] md:block">
                 Ctrl / ⌘ K
               </kbd>
@@ -607,20 +618,27 @@ function ShopShell({
               placement="right-0 w-[min(16rem,calc(100vw-1.5rem))]"
               trigger={
                 <>
-                  <span className="bg-accent text-accent-foreground grid size-8 place-items-center rounded-full text-xs font-bold shadow-xs">
+                  <span className="bg-accent text-accent-foreground shadow-xs grid size-8 place-items-center rounded-full text-xs font-bold">
                     {initials}
                   </span>
-                  <ChevronDown size={14} className="text-muted-foreground hidden sm:block" aria-hidden="true" />
+                  <ChevronDown
+                    size={14}
+                    className="text-muted-foreground hidden sm:block"
+                    aria-hidden="true"
+                  />
                 </>
               }
             >
               {(close) => (
                 <>
                   <div className="border-border border-b px-3.5 py-3">
-                    <p className="break-words text-sm font-bold text-foreground">{accountName}</p>
+                    <p className="text-foreground break-words text-sm font-bold">{accountName}</p>
                     {!demo && (
                       <p className="text-muted-foreground mt-0.5 break-all text-xs">
-                        {clerkUser?.primaryEmailAddress?.emailAddress || user.email}
+                        {clerkUser?.primaryEmailAddress?.emailAddress ||
+                          (user.email.includes("@workspace.girvii.com")
+                            ? "Owner Account"
+                            : user.email)}
                       </p>
                     )}
                     <p className="text-accent-foreground mt-1 text-xs font-semibold capitalize">
@@ -628,12 +646,6 @@ function ShopShell({
                     </p>
                   </div>
                   <div className="pt-1">
-                    {!demo && user.role === "platform_admin" && (
-                      <Link className={menuRow} to="/admin" onClick={close}>
-                        <Shield size={16} aria-hidden="true" />
-                        Platform administration
-                      </Link>
-                    )}
                     {!demo && (
                       <button
                         className={menuRow}
@@ -679,14 +691,16 @@ function ShopShell({
           <div className="border-border bg-accent text-accent-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-2 text-sm sm:px-7 lg:px-8">
             <p>
               <strong className="font-bold">Demo workspace</strong>
-              <span className="ml-2 text-[13px] opacity-90">Changes are temporary and reset automatically.</span>
+              <span className="ml-2 text-[13px] opacity-90">
+                Changes are temporary and reset automatically.
+              </span>
             </p>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="gap-1.5 h-8 px-2.5 text-xs font-semibold text-accent-foreground hover:bg-accent/80"
+                className="text-accent-foreground hover:bg-accent/80 h-8 gap-1.5 px-2.5 text-xs font-semibold"
                 onClick={() => setReset(true)}
               >
                 <RotateCcw size={13} aria-hidden="true" />
@@ -696,7 +710,7 @@ function ShopShell({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 px-2.5 text-xs font-semibold text-accent-foreground hover:bg-accent/80"
+                className="text-accent-foreground hover:bg-accent/80 h-8 px-2.5 text-xs font-semibold"
                 onClick={exitDemo}
               >
                 Exit demo
@@ -855,13 +869,13 @@ function NotificationIcon({ kind }: { kind: string }) {
     case "pawn_loan_issued":
       return <FileText size={16} className="text-primary shrink-0" />;
     case "pawn_payment_received":
-      return <CreditCard size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;
+      return <CreditCard size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />;
     case "pawn_loan_settled":
-      return <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;
+      return <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />;
     case "pawn_collateral_released":
-      return <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />;
+      return <ShieldCheck size={16} className="shrink-0 text-blue-600 dark:text-blue-400" />;
     case "pawn_inactivity_review_required":
-      return <AlertCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />;
+      return <AlertCircle size={16} className="shrink-0 text-amber-600 dark:text-amber-400" />;
     case "team_joined":
     case "team_member_joined":
       return <UserCheck size={16} className="text-primary shrink-0" />;
@@ -887,11 +901,11 @@ function NotificationSkeletons() {
   return (
     <div className="space-y-3 p-3">
       {[1, 2, 3].map((i) => (
-        <div key={i} className="flex items-start gap-2.5 animate-pulse">
-          <div className="h-7 w-7 rounded-full bg-muted shrink-0" />
-          <div className="space-y-1.5 flex-1 min-w-0">
-            <div className="h-3.5 w-3/4 rounded bg-muted" />
-            <div className="h-3 w-1/2 rounded bg-muted/60" />
+        <div key={i} className="flex animate-pulse items-start gap-2.5">
+          <div className="bg-muted h-7 w-7 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="bg-muted h-3.5 w-3/4 rounded" />
+            <div className="bg-muted/60 h-3 w-1/2 rounded" />
           </div>
         </div>
       ))}
@@ -948,7 +962,7 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold">Notifications</h2>
               {count > 0 && (
-                <span className="bg-muted px-1.5 py-0.5 rounded text-[10px] font-bold text-muted-foreground">
+                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-bold">
                   {count} unread
                 </span>
               )}
@@ -958,7 +972,7 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="text-xs h-7 px-2"
+                className="h-7 px-2 text-xs"
                 disabled={read.isPending}
                 onClick={() => read.mutate(undefined)}
               >
@@ -995,26 +1009,24 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
                           if (!item.readAt) read.mutate(item.id);
                           close();
                         }}
-                        className="text-sm font-semibold hover:underline block truncate text-foreground"
+                        className="text-foreground block truncate text-sm font-semibold hover:underline"
                       >
                         {item.title || "Notification"}
                       </Link>
                     ) : (
-                      <p className="text-sm font-semibold truncate text-foreground">
+                      <p className="text-foreground truncate text-sm font-semibold">
                         {item.title || "Notification"}
                       </p>
                     )}
                     {item.message && (
-                      <p className="text-muted-foreground text-xs line-clamp-2 mt-0.5 leading-relaxed">
+                      <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs leading-relaxed">
                         {item.message}
                       </p>
                     )}
-                    <p className="text-muted-foreground/80 mt-1 text-[11px] flex items-center gap-1.5">
-                      <time dateTime={item.createdAt}>
-                        {formatRelativeTime(item.createdAt)}
-                      </time>
+                    <p className="text-muted-foreground/80 mt-1 flex items-center gap-1.5 text-[11px]">
+                      <time dateTime={item.createdAt}>{formatRelativeTime(item.createdAt)}</time>
                       {!item.readAt && (
-                        <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-medium bg-primary/10 text-primary">
+                        <span className="py-0.2 bg-primary/10 text-primary inline-flex items-center rounded-full px-1.5 text-[10px] font-medium">
                           New
                         </span>
                       )}
@@ -1024,7 +1036,10 @@ function NotificationMenu({ context }: { context: WorkspaceContext }) {
                     <button
                       type="button"
                       aria-label="Mark notification as read"
-                      className={cn(iconButton, "h-7 w-7 mt-0.5 text-muted-foreground hover:text-foreground")}
+                      className={cn(
+                        iconButton,
+                        "text-muted-foreground hover:text-foreground mt-0.5 h-7 w-7",
+                      )}
                       disabled={read.isPending}
                       onClick={() => read.mutate(item.id)}
                     >
@@ -1151,7 +1166,7 @@ function CommandDialog({
             }
           }}
           placeholder="Find a page, customer or ticket…"
-          className="h-[48px] min-w-0 flex-1 bg-transparent px-2 text-[15px] text-foreground placeholder:text-[#98A2B3] outline-none"
+          className="text-foreground h-[48px] min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-[#98A2B3]"
         />
         <button type="button" aria-label="Close search" onClick={onClose} className={iconButton}>
           <X size={17} aria-hidden="true" />
@@ -1176,7 +1191,7 @@ function CommandDialog({
               )}
             >
               <span className="min-w-0 break-words">{label}</span>
-              <span className="ml-2 shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              <span className="bg-muted text-muted-foreground ml-2 shrink-0 rounded-md px-2 py-0.5 text-xs font-medium">
                 {group ?? "Page"}
               </span>
             </li>
@@ -1188,7 +1203,7 @@ function CommandDialog({
           </p>
         )}
         {!pending && rows.length === 0 && (
-          <p role="status" className="text-muted-foreground px-3.5 py-6 text-sm text-center">
+          <p role="status" className="text-muted-foreground px-3.5 py-6 text-center text-sm">
             {customers.isError || pawns.isError
               ? "Could not search records."
               : "No matching results."}

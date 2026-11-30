@@ -37,28 +37,35 @@ export function formatINR(amount: number) {
   return (Number.isInteger(amount) ? wholeRupees : fractionalRupees).format(amount);
 }
 
-export function StatusBadge({
-  status,
-  className,
-}: {
-  status: string;
-  className?: string;
-}) {
+export function StatusBadge({ status, className }: { status: string; className?: string }) {
   const s = status.toLowerCase();
   const isSuccess = ["active", "approved", "completed", "paid"].includes(s);
   const isWarning = ["pending", "draft", "in_review", "expiring"].includes(s);
   const isDestructive = ["overdue", "rejected", "suspended", "defaulted"].includes(s);
-  const isAccent = ["verified", "settled"].includes(s);
+  const isSettled = ["settled"].includes(s);
+  const isClosed = ["closed", "released"].includes(s);
+  const isAccent = ["verified"].includes(s);
 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold capitalize tracking-wide tabular-nums",
-        isSuccess && "bg-[#15803D]/10 text-[#15803D]",
-        isWarning && "bg-[#D97706]/10 text-[#D97706]",
-        isDestructive && "bg-[#DC2626]/10 text-[#DC2626]",
+        "inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold capitalize tabular-nums tracking-wide",
+        isSuccess &&
+          "border border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+        isWarning &&
+          "border border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+        isDestructive && "border border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400",
+        isSettled &&
+          "border border-blue-500/20 bg-blue-500/10 font-bold text-blue-700 dark:text-blue-400",
+        isClosed && "border border-slate-500/20 bg-slate-500/10 text-slate-700 dark:text-slate-300",
         isAccent && "bg-accent text-accent-foreground",
-        !isSuccess && !isWarning && !isDestructive && !isAccent && "bg-muted text-muted-foreground",
+        !isSuccess &&
+          !isWarning &&
+          !isDestructive &&
+          !isSettled &&
+          !isClosed &&
+          !isAccent &&
+          "bg-muted text-muted-foreground",
         className,
       )}
     >
@@ -79,8 +86,12 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pb-1">
       <div className="min-w-0">
-        <h1 className="text-[28px] sm:text-[30px] font-bold leading-tight tracking-tight text-foreground">{title}</h1>
-        {description && <p className="text-muted-foreground mt-1.5 text-sm leading-normal">{description}</p>}
+        <h1 className="text-foreground text-[28px] font-bold leading-tight tracking-tight sm:text-[30px]">
+          {title}
+        </h1>
+        {description && (
+          <p className="text-muted-foreground mt-1.5 text-sm leading-normal">{description}</p>
+        )}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2.5">{action}</div>}
     </div>
@@ -100,14 +111,10 @@ export function WorkspaceState({
 }) {
   return (
     <div className="flex min-w-0 flex-col items-center justify-center px-5 py-9 text-center">
-      <div className="mb-3.5 grid size-11 place-items-center rounded-full bg-muted/60 text-muted-foreground">
-        <Icon
-          size={20}
-          strokeWidth={1.75}
-          aria-hidden="true"
-        />
+      <div className="bg-muted/60 text-muted-foreground mb-3.5 grid size-11 place-items-center rounded-full">
+        <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
       </div>
-      <p className="text-[15px] font-semibold text-foreground">{title}</p>
+      <p className="text-foreground text-[15px] font-semibold">{title}</p>
       {description && (
         <p className="text-muted-foreground mt-1 max-w-sm text-sm leading-relaxed">{description}</p>
       )}
@@ -162,7 +169,7 @@ export function DataTable({
   return (
     <div className="overflow-x-auto" role="region" aria-label={title} tabIndex={0}>
       <table className={cn("w-full text-left text-sm", minWidth)}>
-        <thead className="border-border bg-[#FAFAFA] text-muted-foreground border-y text-xs font-semibold uppercase tracking-wider">
+        <thead className="border-border text-muted-foreground border-y bg-[#FAFAFA] text-xs font-semibold uppercase tracking-wider">
           <tr>
             {columns.map(({ label, numeric }) => (
               <th
@@ -175,7 +182,7 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-border [&_tr:hover]:bg-[#F7F8FA] divide-y [&_td]:px-4 [&_td]:py-3.5 [&_td]:sm:px-5 [&_tr]:transition-colors [&_tr]:duration-150">
+        <tbody className="divide-border divide-y [&_td]:px-4 [&_td]:py-3.5 [&_td]:sm:px-5 [&_tr:hover]:bg-[#F7F8FA] [&_tr]:transition-colors [&_tr]:duration-150">
           {children}
         </tbody>
       </table>
@@ -211,7 +218,7 @@ export function WorkspaceDialog({
       ref={ref}
       aria-labelledby={id}
       className={cn(
-        "text-foreground backdrop:bg-primary/30 backdrop:backdrop-blur-none overflow-visible border-0 bg-transparent p-0",
+        "text-foreground backdrop:bg-primary/30 overflow-visible border-0 bg-transparent p-0 backdrop:backdrop-blur-none",
         drawer
           ? "inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[min(18rem,calc(100vw-2.5rem))] lg:hidden"
           : "inset-x-0 top-[12vh] m-0 mx-auto w-[min(35rem,calc(100vw-2rem))]",

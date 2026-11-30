@@ -1,6 +1,16 @@
-import { AlertCircle, Camera, CheckCircle2, Image as ImageIcon, Loader2, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import {
+  AlertCircle,
+  Camera,
+  CheckCircle2,
+  Image as ImageIcon,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { type ChangeEvent, type DragEvent, useId, useRef, useState } from "react";
 
+import { apiClient } from "../../lib/api-client.js";
 import { cn } from "../../lib/utils.js";
 import { buttonVariants } from "./button.js";
 
@@ -15,6 +25,8 @@ export interface ImageUploaderProps {
   acceptedFormats?: string[];
   className?: string;
   disabled?: boolean;
+  shopId?: string;
+  target?: "collateral";
 }
 
 export interface UploadFileItem {
@@ -75,6 +87,8 @@ export function ImageUploader({
   acceptedFormats = ["image/jpeg", "image/png", "image/webp"],
   className,
   disabled = false,
+  shopId,
+  target = "collateral",
 }: ImageUploaderProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -181,10 +195,49 @@ export function ImageUploader({
         // Compress & generate optimized thumbnail
         const compressedUrl = await compressImageFile(file);
 
+        let finalUrl = compressedUrl;
+
+        // If shopId and target are available, attempt signed Cloudinary upload
+        if (shopId && target === "collateral") {
+          try {
+            const sigRes = await apiClient.post<{
+              mode: "cloudinary" | "mock";
+              uploadUrl: string;
+              signature?: string;
+              timestamp?: number;
+              apiKey?: string;
+              folder?: string;
+            }>(`/api/v1/shops/${encodeURIComponent(shopId)}/uploads/sign`, { target });
+
+            if (sigRes.data.mode === "cloudinary" && sigRes.data.signature) {
+              const formData = new FormData();
+              formData.append("file", file);
+              formData.append("api_key", sigRes.data.apiKey || "");
+              formData.append("timestamp", String(sigRes.data.timestamp || ""));
+              formData.append("signature", sigRes.data.signature);
+              formData.append("folder", sigRes.data.folder || "");
+
+              const cdnUpload = await fetch(sigRes.data.uploadUrl, {
+                method: "POST",
+                body: formData,
+              });
+
+              if (cdnUpload.ok) {
+                const cdnData = await cdnUpload.json();
+                if (cdnData.secure_url) {
+                  finalUrl = cdnData.secure_url;
+                }
+              }
+            }
+          } catch {
+            // Fallback cleanly to compressed data URL if upload signature fails or is offline
+          }
+        }
+
         // Simulate seamless progress to give smooth UX
         setUploadItems((prev) =>
           prev.map((item) =>
-            item.id === id ? { ...item, progress: 80, dataUrl: compressedUrl } : item,
+            item.id === id ? { ...item, progress: 80, dataUrl: finalUrl } : item,
           ),
         );
 
@@ -256,11 +309,11 @@ export function ImageUploader({
   return (
     <div className={cn("space-y-3", className)}>
       <div className="flex items-center justify-between">
-        <label htmlFor={inputId} className="block text-[14px] font-medium text-foreground">
+        <label htmlFor={inputId} className="text-foreground block text-[14px] font-medium">
           {label}
         </label>
         {multiple && (
-          <span className="text-xs text-muted-foreground font-medium">
+          <span className="text-muted-foreground text-xs font-medium">
             {uploadItems.length} / {maxFiles} max
           </span>
         )}
@@ -297,20 +350,21 @@ export function ImageUploader({
           onDrop={handleDrop}
           onClick={() => !disabled && fileInputRef.current?.click()}
           className={cn(
-            "group relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-all duration-180 cursor-pointer select-none",
+            "duration-180 group relative flex cursor-pointer select-none flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-all",
             isDragging
               ? "border-accent bg-accent/10"
               : "border-border hover:border-foreground/30 hover:bg-muted/40",
             disabled && "cursor-not-allowed opacity-60",
           )}
         >
-          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors group-hover:bg-accent/20 group-hover:text-accent-foreground">
+          <div className="bg-muted text-muted-foreground group-hover:bg-accent/20 group-hover:text-accent-foreground mb-2 flex h-10 w-10 items-center justify-center rounded-full transition-colors">
             <UploadCloud className="h-5 w-5" />
           </div>
-          <div className="text-sm font-semibold text-foreground">
-            Click to upload <span className="font-normal text-muted-foreground">or drag and drop</span>
+          <div className="text-foreground text-sm font-semibold">
+            Click to upload{" "}
+            <span className="text-muted-foreground font-normal">or drag and drop</span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+          <p className="text-muted-foreground mt-1 text-xs">{description}</p>
 
           <div className="mt-3 flex gap-2">
             <button
@@ -323,10 +377,10 @@ export function ImageUploader({
               className={buttonVariants({
                 variant: "outline",
                 size: "sm",
-                className: "h-8 text-xs gap-1.5 bg-surface",
+                className: "bg-surface h-8 gap-1.5 text-xs",
               })}
             >
-              <Camera className="h-3.5 w-3.5 text-muted-foreground" />
+              <Camera className="text-muted-foreground h-3.5 w-3.5" />
               Capture camera
             </button>
           </div>
@@ -344,32 +398,32 @@ export function ImageUploader({
           {uploadItems.map((item) => (
             <div
               key={item.id}
-              className="relative group overflow-hidden rounded-xl border border-border bg-surface p-2 transition-all hover:border-foreground/20"
+              className="border-border bg-surface hover:border-foreground/20 group relative overflow-hidden rounded-xl border p-2 transition-all"
             >
               {item.dataUrl ? (
-                <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-muted flex items-center justify-center">
+                <div className="bg-muted relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg">
                   <img
                     src={item.dataUrl}
                     alt={item.name}
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                   />
                   {item.status === "uploading" && (
-                    <div className="absolute inset-0 bg-background/60 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 p-2">
-                      <Loader2 className="h-5 w-5 animate-spin text-accent-foreground" />
-                      <span className="text-xs font-semibold text-foreground">
+                    <div className="bg-background/60 backdrop-blur-xs absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-2">
+                      <Loader2 className="text-accent-foreground h-5 w-5 animate-spin" />
+                      <span className="text-foreground text-xs font-semibold">
                         {item.progress}%
                       </span>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="relative aspect-square w-full rounded-lg bg-muted flex flex-col items-center justify-center p-3 text-center">
+                <div className="bg-muted relative flex aspect-square w-full flex-col items-center justify-center rounded-lg p-3 text-center">
                   {item.status === "error" ? (
-                    <AlertCircle className="h-6 w-6 text-destructive mb-1" />
+                    <AlertCircle className="text-destructive mb-1 h-6 w-6" />
                   ) : (
-                    <ImageIcon className="h-6 w-6 text-muted-foreground mb-1" />
+                    <ImageIcon className="text-muted-foreground mb-1 h-6 w-6" />
                   )}
-                  <span className="text-[11px] font-medium text-foreground line-clamp-2">
+                  <span className="text-foreground line-clamp-2 text-[11px] font-medium">
                     {item.name}
                   </span>
                 </div>
@@ -386,7 +440,7 @@ export function ImageUploader({
                   {item.status === "error" && (
                     <span
                       title={item.errorMessage}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-destructive truncate max-w-full"
+                      className="text-destructive inline-flex max-w-full items-center gap-1 truncate text-[11px] font-medium"
                     >
                       <AlertCircle className="h-3 w-3 shrink-0" /> {item.errorMessage || "Error"}
                     </span>
@@ -399,7 +453,7 @@ export function ImageUploader({
                       type="button"
                       onClick={() => retryItem()}
                       title="Retry upload"
-                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                     </button>
@@ -408,7 +462,7 @@ export function ImageUploader({
                     type="button"
                     onClick={() => removeItem(item.id)}
                     title="Remove image"
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                    className="text-muted-foreground hover:bg-muted hover:text-destructive rounded p-1"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

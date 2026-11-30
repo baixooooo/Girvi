@@ -10,6 +10,7 @@ import { apiClient } from "../../lib/api-client.js";
 import { cn } from "../../lib/utils.js";
 import { useWorkspace } from "./app-layout.js";
 import { getRecords, listRecords, recordsPath } from "./operations-api.js";
+import { PrintablePaymentReceiptDialog, type PrintableReceiptData } from "./printable-documents.js";
 import { field, formatINR, panel } from "./workspace-ui.js";
 
 export interface RecordPaymentDialogProps {
@@ -44,10 +45,13 @@ export function RecordPaymentDialog({
   const [selectedDraftId, setSelectedDraftId] = useState<string>(defaultDraft?.id || "");
   const [amountRupees, setAmountRupees] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "bank_transfer" | "other">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "bank_transfer" | "other">(
+    "cash",
+  );
   const [transactionReference, setTransactionReference] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string>("");
+  const [lastReceiptData, setLastReceiptData] = useState<PrintableReceiptData | null>(null);
 
   const draftsQuery = useQuery({
     queryKey: ["workspace", user.id, shop.shopId, "pawns", "all"],
@@ -95,8 +99,10 @@ export function RecordPaymentDialog({
       principalPortion = amountPaise - unpaidInterest;
     }
 
-    const remainingPrincipal = principalBal > principalPortion ? principalBal - principalPortion : 0n;
-    const remainingInterest = unpaidInterest > interestPortion ? unpaidInterest - interestPortion : 0n;
+    const remainingPrincipal =
+      principalBal > principalPortion ? principalBal - principalPortion : 0n;
+    const remainingInterest =
+      unpaidInterest > interestPortion ? unpaidInterest - interestPortion : 0n;
 
     return {
       amountPaise,
@@ -116,11 +122,34 @@ export function RecordPaymentDialog({
       });
       return response.data;
     },
-    onSuccess: () => {
+    onSuccess: (data: unknown) => {
       void queryClient.invalidateQueries({ queryKey: ["workspace", user.id, shop.shopId] });
       toast.success("Repayment recorded successfully.");
-      onClose();
-      // Reset form
+      const paiseStr = paiseFromRupees(amountRupees);
+      const res = data as { payment?: { id?: string } } | undefined;
+      setLastReceiptData({
+        shopName: shop.shopName,
+        receiptNumber: res?.payment?.id
+          ? String(res.payment.id).slice(0, 8).toUpperCase()
+          : `RCT-${Date.now().toString().slice(-6)}`,
+        paymentDate,
+        ticketReference: currentDraft?.reference || "TICKET",
+        customerName: customerName || "Customer",
+        paymentMethod,
+        transactionReference: transactionReference || undefined,
+        amountPaise: paiseStr || "0",
+        principalPaidPaise: allocationPreview
+          ? String(allocationPreview.principalPortion)
+          : undefined,
+        interestPaidPaise: allocationPreview
+          ? String(allocationPreview.interestPortion)
+          : undefined,
+        remainingPrincipalPaise: allocationPreview
+          ? String(allocationPreview.remainingPrincipal)
+          : undefined,
+        isSettled: allocationPreview ? allocationPreview.remainingPrincipal === 0n : false,
+      });
+      // Reset form fields
       setAmountRupees("");
       setTransactionReference("");
       setNotes("");
@@ -175,70 +204,73 @@ export function RecordPaymentDialog({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/40 backdrop-blur-xs animate-in fade-in-0 duration-200"
+      className="bg-foreground/40 backdrop-blur-xs animate-in fade-in-0 fixed inset-0 z-50 flex items-center justify-center p-4 duration-200"
     >
       <div
         className={cn(
           panel,
-          "w-full max-w-lg overflow-hidden bg-surface shadow-2xl animate-in zoom-in-95 duration-220 max-h-[90vh] flex flex-col",
+          "bg-surface animate-in zoom-in-95 duration-220 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden shadow-2xl",
         )}
       >
-        <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0">
+        <div className="border-border flex shrink-0 items-center justify-between border-b px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/15 text-accent-foreground">
+            <div className="bg-accent/15 text-accent-foreground flex h-9 w-9 items-center justify-center rounded-lg">
               <CreditCard className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-[17px] font-bold text-foreground">Record Repayment</h2>
-              <p className="text-xs text-muted-foreground">Post customer payment towards active pledge</p>
+              <h2 className="text-foreground text-[17px] font-bold">Record Repayment</h2>
+              <p className="text-muted-foreground text-xs">
+                Post customer payment towards active pledge
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg p-1.5"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-6">
           {/* Ticket info / selector */}
           {defaultDraft ? (
-            <div className="rounded-xl border border-border bg-background/50 p-4">
+            <div className="border-border bg-background/50 rounded-xl border p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
                     Ticket Reference
                   </span>
-                  <div className="font-bold text-base text-foreground mt-0.5">
+                  <div className="text-foreground mt-0.5 text-base font-bold">
                     {defaultDraft.reference}
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  <span className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
                     {loanId ? "Outstanding Principal" : "Original Principal"}
                   </span>
-                  <div className="font-bold text-base tabular-nums text-foreground mt-0.5">
+                  <div className="text-foreground mt-0.5 text-base font-bold tabular-nums">
                     {formatINR(
                       Number(
-                        quote
-                          ? quote.outstandingPrincipalPaise
-                          : defaultDraft.principalPaise,
+                        quote ? quote.outstandingPrincipalPaise : defaultDraft.principalPaise,
                       ) / 100,
                     )}
                   </div>
                 </div>
               </div>
               {customerName && (
-                <div className="mt-2 pt-2 border-t border-border/60 text-xs text-muted-foreground">
-                  Borrower: <span className="font-semibold text-foreground">{customerName}</span>
+                <div className="border-border/60 text-muted-foreground mt-2 border-t pt-2 text-xs">
+                  Borrower: <span className="text-foreground font-semibold">{customerName}</span>
                 </div>
               )}
             </div>
           ) : (
             <div>
-              <label htmlFor="pawnDraftId" className="block text-[14px] font-medium text-foreground mb-1.5">
+              <label
+                htmlFor="pawnDraftId"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Select Pawn Ticket
               </label>
               <select
@@ -251,7 +283,8 @@ export function RecordPaymentDialog({
                 <option value="">Choose an active ticket...</option>
                 {activeDrafts.map((d: PawnDraft) => (
                   <option key={d.id} value={d.id}>
-                    {d.reference} — {formatINR(Number(d.principalPaise) / 100)} (Pledged: {d.pledgeDate})
+                    {d.reference} — {formatINR(Number(d.principalPaise) / 100)} (Pledged:{" "}
+                    {d.pledgeDate})
                   </option>
                 ))}
               </select>
@@ -260,22 +293,24 @@ export function RecordPaymentDialog({
 
           {/* Dues breakdown banner when active loan quote is available */}
           {quote && (
-            <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-border bg-muted/30 p-3 text-center">
+            <div className="border-border bg-muted/30 grid grid-cols-3 gap-2.5 rounded-xl border p-3 text-center">
               <div>
-                <span className="text-[11px] font-medium text-muted-foreground">Principal Due</span>
-                <div className="text-sm font-bold tabular-nums text-foreground mt-0.5">
+                <span className="text-muted-foreground text-[11px] font-medium">Principal Due</span>
+                <div className="text-foreground mt-0.5 text-sm font-bold tabular-nums">
                   {formatINR(Number(quote.outstandingPrincipalPaise) / 100)}
                 </div>
               </div>
               <div>
-                <span className="text-[11px] font-medium text-muted-foreground">Unpaid Interest</span>
-                <div className="text-sm font-bold tabular-nums text-foreground mt-0.5 text-amber-600">
+                <span className="text-muted-foreground text-[11px] font-medium">
+                  Unpaid Interest
+                </span>
+                <div className="text-foreground mt-0.5 text-sm font-bold tabular-nums text-amber-600">
                   {formatINR(Number(quote.outstandingInterestDuePaise) / 100)}
                 </div>
               </div>
               <div>
-                <span className="text-[11px] font-medium text-muted-foreground">Total Dues</span>
-                <div className="text-sm font-bold tabular-nums text-foreground mt-0.5">
+                <span className="text-muted-foreground text-[11px] font-medium">Total Dues</span>
+                <div className="text-foreground mt-0.5 text-sm font-bold tabular-nums">
                   {formatINR(Number(quote.totalPayablePaise) / 100)}
                 </div>
               </div>
@@ -283,13 +318,16 @@ export function RecordPaymentDialog({
           )}
 
           {/* Amount and Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="amount" className="block text-[14px] font-medium text-foreground mb-1.5">
+              <label
+                htmlFor="amount"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Payment Amount (₹)
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">
+                <span className="text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 font-semibold">
                   ₹
                 </span>
                 <input
@@ -299,13 +337,16 @@ export function RecordPaymentDialog({
                   value={amountRupees}
                   onChange={(e) => setAmountRupees(e.target.value)}
                   required
-                  className={cn(field, "pl-8 tabular-nums font-semibold")}
+                  className={cn(field, "pl-8 font-semibold tabular-nums")}
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="paymentDate" className="block text-[14px] font-medium text-foreground mb-1.5">
+              <label
+                htmlFor="paymentDate"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Payment Date
               </label>
               <input
@@ -323,7 +364,7 @@ export function RecordPaymentDialog({
           {allocationPreview && (
             <div
               className={cn(
-                "rounded-xl border p-3.5 text-xs space-y-1.5 animate-in fade-in-50 duration-150",
+                "animate-in fade-in-50 space-y-1.5 rounded-xl border p-3.5 text-xs duration-150",
                 allocationPreview.isOverpayment
                   ? "border-destructive/40 bg-destructive/10 text-destructive"
                   : "border-accent/40 bg-accent/5 text-foreground",
@@ -331,14 +372,14 @@ export function RecordPaymentDialog({
             >
               <div className="flex items-center justify-between font-semibold">
                 <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
+                  <CheckCircle2 className="text-accent h-3.5 w-3.5" />
                   Repayment Split Preview:
                 </span>
                 <span className="tabular-nums">
                   {formatINR(Number(allocationPreview.amountPaise) / 100)}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/50">
+              <div className="border-border/50 grid grid-cols-2 gap-2 border-t pt-1">
                 <div>
                   <span className="text-muted-foreground">To Interest:</span>{" "}
                   <span className="font-bold tabular-nums text-amber-600">
@@ -347,14 +388,14 @@ export function RecordPaymentDialog({
                 </div>
                 <div>
                   <span className="text-muted-foreground">To Principal:</span>{" "}
-                  <span className="font-bold tabular-nums text-foreground">
+                  <span className="text-foreground font-bold tabular-nums">
                     {formatINR(Number(allocationPreview.principalPortion) / 100)}
                   </span>
                 </div>
               </div>
-              <div className="text-[11px] text-muted-foreground pt-0.5">
+              <div className="text-muted-foreground pt-0.5 text-[11px]">
                 Remaining Principal Balance:{" "}
-                <span className="font-semibold text-foreground tabular-nums">
+                <span className="text-foreground font-semibold tabular-nums">
                   {formatINR(Number(allocationPreview.remainingPrincipal) / 100)}
                 </span>
               </div>
@@ -362,18 +403,19 @@ export function RecordPaymentDialog({
           )}
 
           {/* Payment Method & Transaction Reference */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="paymentMethod" className="block text-[14px] font-medium text-foreground mb-1.5">
+              <label
+                htmlFor="paymentMethod"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Payment Method
               </label>
               <select
                 id="paymentMethod"
                 value={paymentMethod}
                 onChange={(e) =>
-                  setPaymentMethod(
-                    e.target.value as "cash" | "upi" | "bank_transfer" | "other",
-                  )
+                  setPaymentMethod(e.target.value as "cash" | "upi" | "bank_transfer" | "other")
                 }
                 className={field}
               >
@@ -385,7 +427,10 @@ export function RecordPaymentDialog({
             </div>
 
             <div>
-              <label htmlFor="txRef" className="block text-[14px] font-medium text-foreground mb-1.5">
+              <label
+                htmlFor="txRef"
+                className="text-foreground mb-1.5 block text-[14px] font-medium"
+              >
                 Reference / UTR / Receipt
               </label>
               <input
@@ -401,7 +446,7 @@ export function RecordPaymentDialog({
 
           {/* Notes */}
           <div>
-            <label htmlFor="notes" className="block text-[14px] font-medium text-foreground mb-1.5">
+            <label htmlFor="notes" className="text-foreground mb-1.5 block text-[14px] font-medium">
               Notes
             </label>
             <input
@@ -415,19 +460,19 @@ export function RecordPaymentDialog({
           </div>
 
           {error && (
-            <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-semibold text-destructive flex items-center gap-2">
+            <div className="border-destructive/40 bg-destructive/10 text-destructive flex items-center gap-2 rounded-xl border p-3 text-xs font-semibold">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
+          <div className="border-border flex items-center justify-end gap-2.5 border-t pt-3">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
               disabled={mutation.isPending}
-              className="h-[44px] bg-surface"
+              className="bg-surface h-[44px]"
             >
               Cancel
             </Button>
@@ -441,6 +486,16 @@ export function RecordPaymentDialog({
           </div>
         </form>
       </div>
+
+      {lastReceiptData && (
+        <PrintablePaymentReceiptDialog
+          data={lastReceiptData}
+          onClose={() => {
+            setLastReceiptData(null);
+            onClose();
+          }}
+        />
+      )}
     </div>
   );
 }
