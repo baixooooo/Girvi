@@ -5,8 +5,22 @@ import { adminController } from "./admin.controller.js";
 
 export const adminRouter: Router = Router();
 
-// Platform administrator authorization strictly required on all admin endpoints
+// Public platform admin login endpoint with PIN verification
+adminRouter.post("/login", (req, res, next) => {
+  adminController.login(req, res, next);
+});
+
+// Platform administrator authorization strictly required on all protected admin endpoints
 adminRouter.use(requireAuth, resolveUser, requirePlatformAdmin);
+
+adminRouter.get("/me", (req, res) => {
+  res.status(200).json({
+    status: "success",
+    data: {
+      user: req.user,
+    },
+  });
+});
 
 adminRouter.get("/access-requests", (req, res, next) => {
   adminController.listAccessRequests(req, res, next);

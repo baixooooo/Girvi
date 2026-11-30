@@ -1,8 +1,23 @@
+import * as crypto from "node:crypto";
+
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 
-import { NotFoundError, ValidationError } from "../../common/errors/app-error.js";
+import {
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from "../../common/errors/app-error.js";
+import { env } from "../../config/env.js";
 import { authRepository } from "../auth/auth.repository.js";
+
+export interface AdminSession {
+  adminId: string;
+  email: string;
+  expiresAt: number;
+}
+
+export const adminSessionStore = new Map<string, AdminSession>();
 
 const requestStatusSchema = z
   .enum(["draft", "pending", "approved", "rejected", "suspended"])
@@ -12,6 +27,53 @@ const reviewNoteSchema = z.object({
 });
 
 export class AdminController {
+  async login(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { email, pin } = req.body ?? {};
+      const expectedEmail = (env.ADMIN_EMAIL || "admin@girvi.com").toLowerCase().trim();
+      const expectedPin = env.ADMIN_PIN || "iouwberiwuberiuwber";
+
+      const normalizedEmail = typeof email === "string" ? email.toLowerCase().trim() : "";
+      const providedPin = typeof pin === "string" ? pin.trim() : "";
+
+      if (normalizedEmail !== expectedEmail || providedPin !== expectedPin) {
+        return next(new UnauthorizedError("Invalid administrator email or PIN"));
+      }
+
+      // Provision or retrieve durable platform admin user
+      const adminUser = await authRepository.upsertUser({
+        clerkUserId: "idontknowniki",
+        email: expectedEmail,
+        firstName: "Platform",
+        lastName: "Admin",
+        role: "platform_admin",
+        accessStatus: "approved",
+      });
+
+      const token = `adm_${crypto.randomUUID().replace(/-/g, "")}`;
+      adminSessionStore.set(token, {
+        adminId: adminUser.id,
+        email: expectedEmail,
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      });
+
+      res.status(200).json({
+        status: "success",
+        data: {
+          token,
+          user: {
+            id: adminUser.id,
+            email: expectedEmail,
+            role: "platform_admin",
+            accessStatus: "approved",
+          },
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listAccessRequests(req: Request, res: Response, next: NextFunction) {
     try {
       const status = requestStatusSchema.safeParse(req.query.status);
