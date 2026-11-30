@@ -5,17 +5,24 @@ import { setAuthTokenGetter } from "../../../lib/api-client.js";
 import { env } from "../../../lib/env.js";
 
 function TokenSynchronizer({ children }: { children: React.ReactNode }) {
-  const { getToken } = useAuth();
+  const { getToken, isSignedIn } = useAuth();
 
   React.useEffect(() => {
     setAuthTokenGetter(async () => {
+      if (!isSignedIn) return null;
       try {
-        return await getToken();
+        // Poll briefly if Clerk is currently touching/refreshing the session
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const token = await getToken();
+          if (token) return token;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        return null;
       } catch {
         return null;
       }
     });
-  }, [getToken]);
+  }, [getToken, isSignedIn]);
 
   return <>{children}</>;
 }

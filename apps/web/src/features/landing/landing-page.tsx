@@ -18,8 +18,11 @@ import { useAnalytics } from "./hooks/use-analytics.js";
 export function LandingPage() {
   const [selectedFeatureTab, setSelectedFeatureTab] = React.useState<string>("customers");
   const { track } = useAnalytics();
+  const hasTrackedView = React.useRef(false);
 
   React.useEffect(() => {
+    if (hasTrackedView.current) return;
+    hasTrackedView.current = true;
     track({ type: "landing_page_viewed", timestamp: Date.now() });
   }, [track]);
 

@@ -30,7 +30,7 @@ interface UseCurrentUserReturn {
 }
 
 export function useCurrentUser(): UseCurrentUserReturn {
-  const { isSignedIn, userId, isLoaded: isClerkLoaded } = useAuth();
+  const { isSignedIn, userId, isLoaded: isClerkLoaded, getToken } = useAuth();
   const { user: clerkUser } = useUser();
   const queryClient = useQueryClient();
 
@@ -39,6 +39,21 @@ export function useCurrentUser(): UseCurrentUserReturn {
   const query = useQuery({
     queryKey: ["auth", "me", userId ?? "guest", activeDemoToken ? getDemoVersion() : "no-demo"],
     queryFn: async ({ signal }): Promise<AuthMeResponse> => {
+      // If user is authenticated via Clerk, ensure session token is minted before hitting /api/v1/auth/me
+      if (!activeDemoToken && isSignedIn) {
+        let token = await getToken();
+        if (!token) {
+          for (let i = 0; i < 4; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            token = await getToken();
+            if (token) break;
+          }
+        }
+        if (!token) {
+          throw new Error("Clerk session token pending");
+        }
+      }
+
       const response = await apiClient.get<{ status: string; data: AuthMeResponse }>(
         "/api/v1/auth/me",
         { signal },
@@ -50,9 +65,18 @@ export function useCurrentUser(): UseCurrentUserReturn {
     },
     // Query runs when either Clerk user is authenticated OR an isolated demo session token is active
     enabled: Boolean((isClerkLoaded && isSignedIn && userId) || activeDemoToken),
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-    retry: 1,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, error) => {
+      const msg = (error as Error)?.message;
+      if (msg === "Clerk session token pending") {
+        return failureCount < 3;
+      }
+      // Do not hammer the backend on 401/403 auth rejections
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 401 || status === 403) return false;
+      return failureCount < 2;
+    },
   });
 
   const syncMutation = useMutation({

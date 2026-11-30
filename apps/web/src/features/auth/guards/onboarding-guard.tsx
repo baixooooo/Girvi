@@ -9,10 +9,30 @@ interface OnboardingGuardProps {
 }
 
 export function OnboardingGuard({ children, workspaceLoading }: OnboardingGuardProps) {
-  const { isDemoSession, accessStatus, isLoading, isError } = useCurrentUser();
+  const { isDemoSession, accessStatus, isLoading, isError, refetch } = useCurrentUser();
   const location = useLocation();
 
   if (workspaceLoading && isError) return <>{children}</>;
+
+  if (isError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6]">
+        <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-[#E5E7EB] bg-white p-6 text-center shadow-sm">
+          <p className="text-sm font-semibold text-[#1F2937]">Unable to verify workspace access</p>
+          <p className="text-xs text-[#6B7280]">
+            We could not load your account status. Please check your network connection and try
+            again.
+          </p>
+          <button
+            onClick={() => refetch()}
+            className="mt-2 rounded-lg bg-[#242824] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#343834]"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading) {
     if (workspaceLoading) return <>{workspaceLoading}</>;

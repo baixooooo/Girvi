@@ -224,6 +224,7 @@ export function OnboardingPage() {
   };
 
   const handleSubmitEarlyAccess = async () => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setGeneralError(null);
 

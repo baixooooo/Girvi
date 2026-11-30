@@ -68,8 +68,8 @@ export function VerifyEmailPage() {
         setIsSuccess(true);
         await setActive({ session: result.createdSessionId });
 
-        // Navigate to invitation redirect or shop onboarding
-        const destination = redirectTarget || "/onboarding/shop";
+        // Navigate directly to onboarding or safe redirect destination
+        const destination = redirectTarget || "/onboarding";
         navigate(destination, { replace: true });
       } else {
         setOtpError("Incorrect code. Try again.");
