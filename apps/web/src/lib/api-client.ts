@@ -4,6 +4,7 @@ import { env } from "./env.js";
 
 let authTokenGetter: (() => Promise<string | null>) | null = null;
 let activeDemoToken: string | null = null;
+let activeAdminToken: string | null = null;
 let demoVersion = 0;
 
 export function getDemoVersion() {
@@ -12,6 +13,29 @@ export function getDemoVersion() {
 
 export function setAuthTokenGetter(getter: () => Promise<string | null>) {
   authTokenGetter = getter;
+}
+
+export function setAdminToken(token: string | null) {
+  activeAdminToken = token;
+  if (typeof window !== "undefined") {
+    if (token) {
+      sessionStorage.setItem("girvii_admin_token", token);
+    } else {
+      sessionStorage.removeItem("girvii_admin_token");
+    }
+  }
+}
+
+export function getAdminToken(): string | null {
+  if (activeAdminToken) return activeAdminToken;
+  if (typeof window !== "undefined") {
+    try {
+      return sessionStorage.getItem("girvii_admin_token");
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export function setDemoToken(token: string | null) {
@@ -54,7 +78,15 @@ apiClient.interceptors.request.use(async (config) => {
     config.headers["X-Demo-Token"] = demoToken;
   }
 
-  // 2. Inject Clerk JWT bearer token if available
+  // 2. Inject admin session token or PIN if active
+  const adminToken = getAdminToken();
+  if (adminToken) {
+    config.headers["X-Admin-Token"] = adminToken;
+    config.headers.Authorization = `Bearer ${adminToken}`;
+    return config;
+  }
+
+  // 3. Inject Clerk JWT bearer token if available
   if (authTokenGetter) {
     try {
       const token = await authTokenGetter();

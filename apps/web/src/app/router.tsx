@@ -18,6 +18,13 @@ import { AppLayout, WorkspaceLoading } from "../features/workspace/app-layout.js
 import { WorkspaceState } from "../features/workspace/workspace-ui.js";
 import { RootLayout } from "../layouts/root-layout.js";
 
+function RootIndex() {
+  if (typeof window !== "undefined" && window.location.hostname.startsWith("admin.")) {
+    return <Navigate to="/admin" replace />;
+  }
+  return <LandingPage />;
+}
+
 export const router = createBrowserRouter([
   {
     path: "/",
@@ -25,7 +32,7 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <LandingPage />,
+        element: <RootIndex />,
       },
       {
         path: "login",
@@ -235,11 +242,7 @@ export const router = createBrowserRouter([
         lazy: async () => {
           const { AdminLayout } = await import("../features/workspace/admin-pages.js");
           return {
-            Component: () => (
-              <AuthGuard>
-                <AdminLayout />
-              </AuthGuard>
-            ),
+            Component: AdminLayout,
           };
         },
         children: [
@@ -268,7 +271,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "*",
-        element: <LandingPage />,
+        element: <RootIndex />,
       },
     ],
   },
