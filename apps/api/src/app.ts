@@ -19,8 +19,12 @@ import { operationsRouter } from "./modules/operations/operations.routes.js";
 export function createApp(): Application {
   const app = express();
 
-  // Security headers
-  app.use(helmet());
+  // Security headers: allow cross-origin API access from web applications
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    }),
+  );
 
   // Allowed CORS origins: supports comma-separated list, wildcards (*.vercel.app), and dev localhost
   const allowedOrigins = env.CORS_ORIGIN.split(",")
@@ -53,24 +57,35 @@ export function createApp(): Application {
           return callback(null, true);
         }
 
-        // In non-production, allow any localhost origin
-        if (env.NODE_ENV !== "production" && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
+        // In non-production, allow any localhost and loopback origin (including subdomains like admin.localhost:5173)
+        if (
+          env.NODE_ENV !== "production" &&
+          (/^https?:\/\/([a-zA-Z0-9-]+\.)*localhost(:\d+)?$/.test(origin) ||
+            /^https?:\/\/([a-zA-Z0-9-]+\.)*127\.0\.0\.1(:\d+)?$/.test(origin) ||
+            /^https?:\/\/\[::1\](:\d+)?$/.test(origin))
+        ) {
           return callback(null, true);
         }
 
-        return callback(new Error(`CORS origin not allowed: ${origin}`));
+        return callback(null, false);
       },
+      optionsSuccessStatus: 204,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: [
         "Content-Type",
         "Authorization",
+        "Idempotency-Key",
+        "idempotency-key",
+        "X-Idempotency-Key",
         "X-Request-Id",
         "X-Demo-Token",
         "X-Test-Clerk-User-Id",
         "X-Test-Email",
         "X-Test-Role",
         "X-Shop-Id",
+        "X-Admin-Token",
+        "X-Admin-Pin",
       ],
     }),
   );
