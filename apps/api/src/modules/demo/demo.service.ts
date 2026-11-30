@@ -162,6 +162,23 @@ function createDemoOperations(workspace: DemoWorkspaceData, createdAt: string) {
     }>,
     idempotencyKeys: {} as Record<string, { hash: string; statusCode: number; response: unknown }>,
     notifications: [] as WorkspaceNotification[],
+    settings: {
+      id: workspace.shop.id,
+      name: workspace.shop.name,
+      code: workspace.shop.code,
+      phone: "+91 98401 23456",
+      email: "contact@srilakshmipawn.test",
+      address: "12, South Usman Road, T. Nagar",
+      city: workspace.shop.city,
+      state: workspace.shop.state,
+      pincode: "600017",
+      licenseNumber: "PB-TN-CHN-2024-8842",
+      gstin: "33AAAAA0000A1Z5",
+      defaultMonthlyRate: "1.5",
+      termsAndConditions:
+        "1. Pledged articles are redeemable within 12 months from pledge date with statutory grace period.\n2. Original pawn ticket must be presented at the time of payment or redemption.\n3. Simple interest is charged on a 30-day monthly billing period basis.",
+      updatedAt: createdAt,
+    },
   };
 }
 

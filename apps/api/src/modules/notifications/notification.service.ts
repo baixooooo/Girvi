@@ -30,7 +30,9 @@ export interface CreateNotificationParams {
 }
 
 export class NotificationService {
-  async createNotification(params: CreateNotificationParams): Promise<{ count: number; ids: string[] }> {
+  async createNotification(
+    params: CreateNotificationParams,
+  ): Promise<{ count: number; ids: string[] }> {
     const {
       shopId,
       kind,
@@ -140,10 +142,7 @@ export class NotificationService {
     return database.client.begin(runInTx);
   }
 
-  async listNotifications(
-    scope: OperationsScope,
-    limit = 30,
-  ): Promise<NotificationFeed> {
+  async listNotifications(scope: OperationsScope, limit = 30): Promise<NotificationFeed> {
     if (scope.demoToken) {
       const session = await demoService.getSession(scope.demoToken);
       if (!session) return { items: [], unreadCount: 0 };
@@ -199,13 +198,15 @@ export class NotificationService {
     const database = getDatabase();
     if (!database) throw new AppError("Operational storage is unavailable.", 503);
 
+    const cleanId = id && uuidRegex.test(id) ? id : null;
+
     return database.client.begin(async (sql) => {
       await sql`SELECT set_config('girvii.shop_id', ${scope.shopId}, true), set_config('girvii.user_id', ${scope.user.id}, true)`;
       await sql`
         UPDATE workspace_notifications
         SET read_at = now()
         WHERE shop_id = ${scope.shopId} AND user_id = ${scope.user.id} AND read_at IS NULL
-          AND (${id ?? null}::uuid IS NULL OR id = ${id ?? null}::uuid)
+          AND (${cleanId}::uuid IS NULL OR id = ${cleanId}::uuid)
       `;
       return { success: true };
     });
