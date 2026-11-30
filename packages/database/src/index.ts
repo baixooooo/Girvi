@@ -22,6 +22,8 @@ export function createDatabaseClient(options: DatabaseClientOptions) {
 
   const queryClient = postgres(options.connectionString, {
     max: options.max ?? 10,
+    connect_timeout: 3,
+    idle_timeout: 10,
     prepare: !disablePrepare,
     ssl:
       options.ssl !== undefined
