@@ -65,7 +65,7 @@ export function parseMonthlyRate(rateStr: string): { numerator: bigint; denomina
   const [whole, frac = ""] = clean.split(".");
   const decimals = frac.length;
   const numInt = BigInt(whole + frac);
-  const denom = 100n * (10n ** BigInt(decimals));
+  const denom = 100n * 10n ** BigInt(decimals);
   return { numerator: numInt, denominator: denom };
 }
 
@@ -267,7 +267,7 @@ export interface PawnLoanRecord {
   dayCountConvention: string;
   pledgeDate: string;
   maturityDate: string;
-  status: "active" | "settled" | "renewed" | "forfeited";
+  status: "active" | "settled" | "closed" | "renewed" | "forfeited";
   issuedAt: string;
   settledAt: string | null;
   createdAt: string;

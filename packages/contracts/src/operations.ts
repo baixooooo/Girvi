@@ -65,6 +65,22 @@ export const customerInput = z
 export const shopSettingsInput = z
   .object({
     name: z.string().trim().min(2, "Enter a shop name.").max(100),
+    code: optionalText(30),
+    phone: phone,
+    email: z.string().trim().email("Enter a valid email address.").or(z.literal("")).default(""),
+    address: optionalText(250),
+    city: optionalText(80),
+    state: optionalText(80),
+    pincode: pincode,
+    licenseNumber: optionalText(80),
+    gstin: optionalText(40),
+    defaultMonthlyRate: z
+      .string()
+      .trim()
+      .regex(/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/, "Enter a valid interest rate percentage.")
+      .or(z.literal(""))
+      .default(""),
+    termsAndConditions: optionalText(2000),
   })
   .strict();
 
@@ -89,18 +105,12 @@ export const collateralItemInput = z
     grossWeight: z
       .string()
       .trim()
-      .regex(
-        /^(?:[0-9]{1,7}(?:\.[0-9]{1,3})?)?$/,
-        "Use grams with up to three decimal places.",
-      )
+      .regex(/^(?:[0-9]{1,7}(?:\.[0-9]{1,3})?)?$/, "Use grams with up to three decimal places.")
       .default(""),
     netWeight: z
       .string()
       .trim()
-      .regex(
-        /^(?:[0-9]{1,7}(?:\.[0-9]{1,3})?)?$/,
-        "Use grams with up to three decimal places.",
-      )
+      .regex(/^(?:[0-9]{1,7}(?:\.[0-9]{1,3})?)?$/, "Use grams with up to three decimal places.")
       .default(""),
     purity: optionalText(40),
     appraisedValuePaise: z
@@ -158,7 +168,7 @@ export type PawnDraftInput = z.infer<typeof pawnDraftInput>;
 export type PawnDraft = PawnDraftInput & {
   id: string;
   createdAt: string;
-  status?: "draft" | "issued" | "cancelled";
+  status?: "draft" | "issued" | "settled" | "closed" | "cancelled";
   issuedLoanId?: string | null;
   loan?: PawnLoanRecord | null;
 };
@@ -253,7 +263,7 @@ export interface NotificationFeed {
 }
 
 export const runJobInput = z.object({
-  jobName: z.enum(["pawn_inactivity_review"]),
+  jobName: z.enum(["pawn_inactivity_review", "pawn-inactivity-review"]),
   asOfDate: z.string().optional(),
   inactivityDays: z.number().int().positive().optional(),
 });
@@ -283,4 +293,161 @@ export interface OperationsPage<T> {
   records: T[];
   page: number;
   hasNext: boolean;
+}
+
+export type ShopSettingsInput = z.infer<typeof shopSettingsInput>;
+export type ShopSettingsRecord = ShopSettingsInput & {
+  id: string;
+  updatedAt: string;
+};
+
+export const uploadSignatureInput = z.object({
+  folder: z.string().trim().min(1).max(200).default("collateral"),
+  target: z.enum(["collateral", "customer_portrait"]).default("collateral"),
+});
+export type UploadSignatureInput = z.infer<typeof uploadSignatureInput>;
+
+export interface UploadSignatureResponse {
+  mode: "cloudinary" | "mock";
+  cloudName?: string;
+  apiKey?: string;
+  timestamp?: number;
+  signature?: string;
+  folder?: string;
+  uploadUrl?: string;
+}
+
+export const reportQueryInput = z.object({
+  period: z
+    .enum(["today", "last_7_days", "this_month", "last_month", "custom"])
+    .default("this_month"),
+  startDate: z.string().date().optional(),
+  endDate: z.string().date().optional(),
+});
+export type ReportQueryInput = z.infer<typeof reportQueryInput>;
+
+export interface DashboardSummaryRecord {
+  outstandingPrincipalPaise: string;
+  activeLoansCount: number;
+  paymentsReceivedPeriodPaise: string;
+  heldPledgedItemsCount: number;
+  totalCollateralGoldGrams: string;
+  totalCollateralSilverGrams: string;
+  inactivityReviewCount: number;
+  timeSeries: {
+    date: string;
+    disbursedPaise: string;
+    receivedPaise: string;
+  }[];
+  recentActivity: {
+    id: string;
+    type: "loan_issued" | "payment_received" | "loan_settled" | "collateral_released";
+    ticketReference: string;
+    customerName: string;
+    amountPaise: string;
+    timestamp: string;
+  }[];
+}
+
+export interface LiveReportData {
+  period: string;
+  startDate: string;
+  endDate: string;
+  totalDisbursedPaise: string;
+  totalDisbursedCount: number;
+  totalPrincipalCollectedPaise: string;
+  totalInterestCollectedPaise: string;
+  totalCollectedPaise: string;
+  totalPaymentsCount: number;
+  totalSettledLoansCount: number;
+  heldCollateralCount: number;
+  heldCollateralGoldGrams: string;
+  heldCollateralSilverGrams: string;
+  agedLoansCount: number;
+  agedLoansPrincipalPaise: string;
+  dailyPoints: {
+    date: string;
+    disbursedPaise: string;
+    collectedPaise: string;
+    interestPaise: string;
+  }[];
+}
+
+export function formatIndianRupeesInWords(amountPaiseOrRupees: number | bigint | string): string {
+  let num: number;
+  if (typeof amountPaiseOrRupees === "string") {
+    num = Number(amountPaiseOrRupees);
+  } else if (typeof amountPaiseOrRupees === "bigint") {
+    num = Number(amountPaiseOrRupees);
+  } else {
+    num = amountPaiseOrRupees;
+  }
+  const rupees = Math.floor(num > 10000000 ? num / 100 : num);
+  if (rupees <= 0) return "Zero Rupees";
+
+  const units = [
+    "",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten",
+    "Eleven",
+    "Twelve",
+    "Thirteen",
+    "Fourteen",
+    "Fifteen",
+    "Sixteen",
+    "Seventeen",
+    "Eighteen",
+    "Nineteen",
+  ];
+  const tens = [
+    "",
+    "",
+    "Twenty",
+    "Thirty",
+    "Forty",
+    "Fifty",
+    "Sixty",
+    "Seventy",
+    "Eighty",
+    "Ninety",
+  ];
+
+  function convertTwoDigits(n: number): string {
+    if (n < 20) return units[n] ?? "";
+    const t = tens[Math.floor(n / 10)] ?? "";
+    const u = units[n % 10] ?? "";
+    return u ? `${t} ${u}` : t;
+  }
+
+  function convertThreeDigits(n: number): string {
+    const hundred = Math.floor(n / 100);
+    const rest = n % 100;
+    const hStr = hundred > 0 ? `${units[hundred]} Hundred` : "";
+    const rStr = rest > 0 ? convertTwoDigits(rest) : "";
+    return hStr && rStr ? `${hStr} and ${rStr}` : hStr || rStr;
+  }
+
+  const crore = Math.floor(rupees / 10000000);
+  let rem = rupees % 10000000;
+  const lakh = Math.floor(rem / 100000);
+  rem %= 100000;
+  const thousand = Math.floor(rem / 1000);
+  rem %= 1000;
+  const hundreds = rem;
+
+  const parts: string[] = [];
+  if (crore > 0) parts.push(`${convertThreeDigits(crore)} Crore`);
+  if (lakh > 0) parts.push(`${convertTwoDigits(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${convertTwoDigits(thousand)} Thousand`);
+  if (hundreds > 0) parts.push(convertThreeDigits(hundreds));
+
+  return `Rupees ${parts.join(" ")} Only`;
 }
