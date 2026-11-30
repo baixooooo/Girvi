@@ -1,6 +1,13 @@
 import type { InventoryItemRecord, PaymentRecord } from "@girvii/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, CreditCard, Image as ImageIcon, Plus, ShieldAlert } from "lucide-react";
+import {
+  ClipboardList,
+  CreditCard,
+  Image as ImageIcon,
+  Plus,
+  Printer,
+  ShieldAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -8,6 +15,7 @@ import { Button } from "../../components/ui/button.js";
 import { cn } from "../../lib/utils.js";
 import { useDemoWorkspace, useWorkspace } from "./app-layout.js";
 import { listRecords, useDebounced } from "./operations-api.js";
+import { PrintablePaymentReceiptDialog, type PrintableReceiptData } from "./printable-documents.js";
 import { RecordPaymentDialog } from "./repayment-dialog.js";
 import { can, shopPath } from "./workspace-navigation.js";
 import {
@@ -28,11 +36,13 @@ export function PaymentsPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 300);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<PrintableReceiptData | null>(null);
 
   // 1. Live tenant query
   const liveQuery = useQuery({
     queryKey: ["workspace", user.id, shop.shopId, "payments", debouncedSearch],
-    queryFn: ({ signal }) => listRecords<PaymentRecord>(shop.shopId, "payments", debouncedSearch, 1, signal),
+    queryFn: ({ signal }) =>
+      listRecords<PaymentRecord>(shop.shopId, "payments", debouncedSearch, 1, signal),
     enabled: allowed && !demo,
   });
 
@@ -46,7 +56,8 @@ export function PaymentsPage() {
   const refetch = demo ? () => void demoQuery.refetch() : () => void liveQuery.refetch();
 
   if (isPending) return <LoadingState label="Loading payments" />;
-  if (isError) return <WorkspaceState title="Could not load payments" action={<Retry run={refetch} />} />;
+  if (isError)
+    return <WorkspaceState title="Could not load payments" action={<Retry run={refetch} />} />;
 
   let payments: {
     id: string;
@@ -108,9 +119,9 @@ export function PaymentsPage() {
       />
 
       <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-4 sm:p-6">
           <div className="flex items-center gap-3">
-            <h2 className="text-[18px] font-bold text-foreground">Payment history</h2>
+            <h2 className="text-foreground text-[18px] font-bold">Payment history</h2>
             <input
               aria-label="Search payments"
               placeholder="Search ticket, customer or ref..."
@@ -119,7 +130,7 @@ export function PaymentsPage() {
               className={cn(field, "h-9 text-xs sm:w-60")}
             />
           </div>
-          <span className="text-sm font-bold tabular-nums text-foreground">
+          <span className="text-foreground text-sm font-bold tabular-nums">
             {formatINR(totalAmount / 100)} total received
           </span>
         </div>
@@ -134,27 +145,49 @@ export function PaymentsPage() {
               { label: "Reference" },
               { label: "Received" },
               { label: "Amount", numeric: true },
+              { label: "Receipt", numeric: true },
             ]}
           >
             {[...payments]
               .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
               .map((payment) => (
                 <tr key={payment.id}>
-                  <td className="font-medium text-foreground">{payment.customerName}</td>
-                  <td className="font-semibold text-foreground">{payment.ticketNumber}</td>
+                  <td className="text-foreground font-medium">{payment.customerName}</td>
+                  <td className="text-foreground font-semibold">{payment.ticketNumber}</td>
                   <td>
-                    <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                    <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                       {payment.paymentMethod || "cash"}
                     </span>
                   </td>
-                  <td className="text-xs text-muted-foreground tabular-nums">
+                  <td className="text-muted-foreground text-xs tabular-nums">
                     {payment.reference || "—"}
                   </td>
-                  <td className="whitespace-nowrap text-xs text-muted-foreground">
+                  <td className="text-muted-foreground whitespace-nowrap text-xs">
                     {dayLabel.format(new Date(payment.receivedAt))}
                   </td>
-                  <td className="text-right tabular-nums font-semibold text-foreground">
+                  <td className="text-foreground text-right font-semibold tabular-nums">
                     {formatINR(payment.amountPaise / 100)}
+                  </td>
+                  <td className="text-right">
+                    <button
+                      type="button"
+                      title="Print receipt"
+                      onClick={() =>
+                        setSelectedReceipt({
+                          shopName: shop.shopName,
+                          receiptNumber: payment.id.slice(0, 8).toUpperCase(),
+                          paymentDate: payment.receivedAt.slice(0, 10),
+                          ticketReference: payment.ticketNumber,
+                          customerName: payment.customerName,
+                          paymentMethod: payment.paymentMethod || "cash",
+                          transactionReference: payment.reference,
+                          amountPaise: String(payment.amountPaise),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--workspace-accent-text)] hover:underline"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Print
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -169,10 +202,15 @@ export function PaymentsPage() {
       </section>
 
       {/* Repayment Dialog */}
-      <RecordPaymentDialog
-        isOpen={isRecordOpen}
-        onClose={() => setIsRecordOpen(false)}
-      />
+      <RecordPaymentDialog isOpen={isRecordOpen} onClose={() => setIsRecordOpen(false)} />
+
+      {/* Printable Receipt Dialog */}
+      {selectedReceipt && (
+        <PrintablePaymentReceiptDialog
+          data={selectedReceipt}
+          onClose={() => setSelectedReceipt(null)}
+        />
+      )}
     </div>
   );
 }
@@ -183,6 +221,7 @@ export function InventoryPage() {
   const [search, setSearch] = useState("");
   const [metal, setMetal] = useState("");
   const [category, setCategory] = useState("");
+  const [viewTab, setViewTab] = useState<"all" | "aged">("all");
   const debouncedSearch = useDebounced(search, 300);
 
   // 1. Live tenant query
@@ -211,7 +250,8 @@ export function InventoryPage() {
   const refetch = demo ? () => void demoQuery.refetch() : () => void liveQuery.refetch();
 
   if (isPending) return <LoadingState label="Loading inventory" />;
-  if (isError) return <WorkspaceState title="Could not load inventory" action={<Retry run={refetch} />} />;
+  if (isError)
+    return <WorkspaceState title="Could not load inventory" action={<Retry run={refetch} />} />;
 
   let items: {
     id: string;
@@ -269,15 +309,55 @@ export function InventoryPage() {
     }));
   }
 
+  const oneYearAgo = new Date();
+  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+  const cutoffDateStr = oneYearAgo.toISOString().slice(0, 10);
+
+  const displayedItems =
+    viewTab === "aged" ? items.filter((it) => it.issueDate < cutoffDateStr) : items;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Inventory"
-        description="Custody and collateral items held against active pawn tickets."
+        description="Custody, safe storage, and statutory audit of pledged collateral."
       />
 
+      {/* Tabs */}
+      <div className="border-border flex gap-2 border-b">
+        <button
+          type="button"
+          onClick={() => setViewTab("all")}
+          className={cn(
+            "-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition-all",
+            viewTab === "all"
+              ? "border-foreground text-foreground"
+              : "text-muted-foreground hover:text-foreground border-transparent",
+          )}
+        >
+          All Collateral ({items.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewTab("aged")}
+          className={cn(
+            "-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-all",
+            viewTab === "aged"
+              ? "border-foreground text-foreground"
+              : "text-muted-foreground hover:text-foreground border-transparent",
+          )}
+        >
+          <span>Aged / Review Required (&gt; 12 mos)</span>
+          {items.filter((it) => it.issueDate < cutoffDateStr).length > 0 && (
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-600">
+              {items.filter((it) => it.issueDate < cutoffDateStr).length}
+            </span>
+          )}
+        </button>
+      </div>
+
       <section className={panel}>
-        <div className="flex flex-wrap gap-3 p-5 sm:p-6 pb-4">
+        <div className="flex flex-wrap gap-3 p-5 pb-4 sm:p-6">
           <input
             aria-label="Search pledged items"
             placeholder="Search item, ticket or customer..."
@@ -315,7 +395,7 @@ export function InventoryPage() {
           </select>
         </div>
 
-        {items.length ? (
+        {displayedItems.length ? (
           <DataTable
             title="Held collateral"
             minWidth="min-w-[44rem]"
@@ -329,7 +409,7 @@ export function InventoryPage() {
               { label: "Pledged" },
             ]}
           >
-            {items.map((item) => (
+            {displayedItems.map((item) => (
               <tr key={item.id}>
                 <td>
                   <div className="flex items-center gap-2.5">
@@ -337,17 +417,17 @@ export function InventoryPage() {
                       <img
                         src={item.photos[0]}
                         alt={item.itemName}
-                        className="h-8 w-8 rounded-md object-cover border border-border shrink-0"
+                        className="border-border h-8 w-8 shrink-0 rounded-md border object-cover"
                       />
                     ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground shrink-0">
+                      <div className="bg-muted text-muted-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
                         <ImageIcon className="h-4 w-4" />
                       </div>
                     )}
                     <div>
-                      <div className="font-semibold text-foreground">{item.itemName}</div>
+                      <div className="text-foreground font-semibold">{item.itemName}</div>
                       {item.category && item.category !== "other" && (
-                        <div className="text-[11px] text-muted-foreground capitalize">
+                        <div className="text-muted-foreground text-[11px] capitalize">
                           {item.category}
                         </div>
                       )}
@@ -358,30 +438,30 @@ export function InventoryPage() {
                   {item.pawnDraftId ? (
                     <Link
                       to={shopPath(shop.shopId, `pawns/${item.pawnDraftId}`)}
-                      className="font-medium text-foreground hover:underline"
+                      className="text-foreground font-medium hover:underline"
                     >
                       {item.ticketNumber}
                     </Link>
                   ) : (
-                    <span className="font-medium text-foreground">{item.ticketNumber}</span>
+                    <span className="text-foreground font-medium">{item.ticketNumber}</span>
                   )}
                 </td>
                 <td className="font-medium">{item.customerName}</td>
                 <td>
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold capitalize text-muted-foreground">
+                    <span className="bg-muted text-muted-foreground inline-flex rounded-md px-2 py-0.5 text-xs font-semibold capitalize">
                       {item.itemType}
                     </span>
-                    <span className="text-xs text-muted-foreground">{item.purity}</span>
+                    <span className="text-muted-foreground text-xs">{item.purity}</span>
                   </div>
                 </td>
-                <td className="whitespace-nowrap text-right tabular-nums font-semibold">
+                <td className="whitespace-nowrap text-right font-semibold tabular-nums">
                   {typeof item.weightGrams === "number"
                     ? `${item.weightGrams.toLocaleString("en-IN")} g`
                     : item.weightGrams}
                 </td>
-                <td className="text-xs text-muted-foreground">{item.storageReference || "—"}</td>
-                <td className="whitespace-nowrap text-xs text-muted-foreground">
+                <td className="text-muted-foreground text-xs">{item.storageReference || "—"}</td>
+                <td className="text-muted-foreground whitespace-nowrap text-xs">
                   {dayLabel.format(new Date(item.issueDate))}
                 </td>
               </tr>
@@ -390,7 +470,11 @@ export function InventoryPage() {
         ) : (
           <WorkspaceState
             icon={ClipboardList}
-            title={search || metal || category ? "No matching items found" : "No pledged items held in custody"}
+            title={
+              search || metal || category
+                ? "No matching items found"
+                : "No pledged items held in custody"
+            }
             description="When pawn tickets are recorded, pledged items and their custody location will be displayed here."
           />
         )}
