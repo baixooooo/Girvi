@@ -32,7 +32,7 @@ interface ClerkProviderWrapperProps {
 }
 
 export function ClerkProviderWrapper({ children }: ClerkProviderWrapperProps) {
-  const publishableKey = env.VITE_CLERK_PUBLISHABLE_KEY || "pk_test_placeholder";
+  const publishableKey = env.VITE_CLERK_PUBLISHABLE_KEY;
 
   return (
     <ClerkProvider publishableKey={publishableKey}>
