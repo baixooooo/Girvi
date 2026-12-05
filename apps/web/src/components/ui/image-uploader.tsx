@@ -197,36 +197,33 @@ export function ImageUploader({
 
         let finalUrl = compressedUrl;
 
-        // If shopId and target are available, attempt signed Cloudinary upload
+        // If shopId and target are available, attempt signed S3 upload
         if (shopId && target === "collateral") {
           try {
             const sigRes = await apiClient.post<{
-              mode: "cloudinary" | "mock";
-              uploadUrl: string;
-              signature?: string;
-              timestamp?: number;
-              apiKey?: string;
+              mode: "s3" | "mock";
+              bucket?: string;
+              key?: string;
               folder?: string;
-            }>(`/api/v1/shops/${encodeURIComponent(shopId)}/uploads/sign`, { target });
+              uploadUrl?: string;
+              viewUrl?: string;
+            }>(`/api/v1/shops/${encodeURIComponent(shopId)}/uploads/sign`, {
+              target,
+              fileName: file.name,
+              contentType: file.type || "application/octet-stream",
+            });
 
-            if (sigRes.data.mode === "cloudinary" && sigRes.data.signature) {
-              const formData = new FormData();
-              formData.append("file", file);
-              formData.append("api_key", sigRes.data.apiKey || "");
-              formData.append("timestamp", String(sigRes.data.timestamp || ""));
-              formData.append("signature", sigRes.data.signature);
-              formData.append("folder", sigRes.data.folder || "");
-
-              const cdnUpload = await fetch(sigRes.data.uploadUrl, {
-                method: "POST",
-                body: formData,
+            if (sigRes.data.mode === "s3" && sigRes.data.uploadUrl) {
+              const s3Upload = await fetch(sigRes.data.uploadUrl, {
+                method: "PUT",
+                headers: {
+                  "Content-Type": file.type || "application/octet-stream",
+                },
+                body: file,
               });
 
-              if (cdnUpload.ok) {
-                const cdnData = await cdnUpload.json();
-                if (cdnData.secure_url) {
-                  finalUrl = cdnData.secure_url;
-                }
+              if (s3Upload.ok && sigRes.data.viewUrl) {
+                finalUrl = sigRes.data.viewUrl;
               }
             }
           } catch {

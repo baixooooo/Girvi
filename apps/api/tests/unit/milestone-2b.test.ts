@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { env } from "../../src/config/env.js";
 import { authRepository } from "../../src/modules/auth/auth.repository.js";
 import { demoService } from "../../src/modules/demo/demo.service.js";
 import {
   operationsRepository,
   type OperationsScope,
 } from "../../src/modules/operations/operations.repository.js";
-import { cloudinaryService } from "../../src/modules/uploads/cloudinary.service.js";
+import { s3Service } from "../../src/modules/uploads/s3.service.js";
 
 describe("Milestone 2B Operations & Uploads Unit Tests", () => {
   let demoShopId: string;
@@ -96,9 +97,9 @@ describe("Milestone 2B Operations & Uploads Unit Tests", () => {
     });
   });
 
-  describe("Cloudinary Upload Security & Invariants", () => {
+  describe("S3 Upload Security & Invariants", () => {
     it("generates upload ticket for collateral photographs with correct folder structure", async () => {
-      const ticket = cloudinaryService.createUploadSignature(demoShopId, {
+      const ticket = await s3Service.createUploadSignature(demoShopId, {
         target: "collateral",
         folder: `girvii/shops/${demoShopId}/collateral`,
       });
@@ -106,15 +107,55 @@ describe("Milestone 2B Operations & Uploads Unit Tests", () => {
       expect(ticket).toBeDefined();
       expect(ticket.mode).toBe("mock"); // Offline / no env vars set in tests
       expect(ticket.folder).toBe(`girvii/shops/${demoShopId}/collateral`);
+      expect(ticket.key).toContain(`girvii/shops/${demoShopId}/collateral/`);
     });
 
-    it("strictly blocks customer portrait uploads under AGENTS.md compliance rules", () => {
-      expect(() => {
-        cloudinaryService.createUploadSignature(demoShopId, {
+    it("generates presigned S3 uploadUrl and viewUrl when S3 credentials are configured", async () => {
+      const prevKeyId = env.AWS_ACCESS_KEY_ID;
+      const prevSecret = env.AWS_SECRET_ACCESS_KEY;
+      const prevRegion = env.AWS_REGION;
+      const prevEndpoint = env.AWS_ENDPOINT_URL_S3;
+      const prevBucket = env.S3_BUCKET;
+
+      try {
+        env.AWS_ACCESS_KEY_ID = "test-access-key";
+        env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
+        env.AWS_REGION = "us-east-1";
+        env.AWS_ENDPOINT_URL_S3 = "https://s3.example.test";
+        env.S3_BUCKET = "assets";
+
+        const ticket = await s3Service.createUploadSignature(demoShopId, {
+          target: "collateral",
+          folder: `girvii/shops/${demoShopId}/collateral`,
+          fileName: "ring.jpg",
+          contentType: "image/jpeg",
+        });
+
+        expect(ticket.mode).toBe("s3");
+        expect(ticket.bucket).toBe("assets");
+        expect(ticket.key).toMatch(
+          new RegExp(`^girvii/shops/${demoShopId}/collateral/.+-ring\\.jpg$`),
+        );
+        expect(ticket.uploadUrl).toContain("https://s3.example.test/assets/");
+        expect(ticket.uploadUrl).toContain("X-Amz-Signature=");
+        expect(ticket.viewUrl).toContain("https://s3.example.test/assets/");
+        expect(ticket.viewUrl).toContain("X-Amz-Signature=");
+      } finally {
+        env.AWS_ACCESS_KEY_ID = prevKeyId;
+        env.AWS_SECRET_ACCESS_KEY = prevSecret;
+        env.AWS_REGION = prevRegion;
+        env.AWS_ENDPOINT_URL_S3 = prevEndpoint;
+        env.S3_BUCKET = prevBucket;
+      }
+    });
+
+    it("strictly blocks customer portrait uploads under AGENTS.md compliance rules", async () => {
+      await expect(
+        s3Service.createUploadSignature(demoShopId, {
           target: "customer_portrait" as unknown as "collateral",
           folder: `girvii/shops/${demoShopId}/portraits`,
-        });
-      }).toThrow(
+        }),
+      ).rejects.toThrow(
         "Customer portrait storage is prohibited under compliance safeguards (AGENTS.md).",
       );
     });

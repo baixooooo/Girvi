@@ -304,17 +304,18 @@ export type ShopSettingsRecord = ShopSettingsInput & {
 export const uploadSignatureInput = z.object({
   folder: z.string().trim().min(1).max(200).default("collateral"),
   target: z.enum(["collateral", "customer_portrait"]).default("collateral"),
+  fileName: z.string().trim().min(1).max(255).optional(),
+  contentType: z.string().trim().min(1).max(120).optional(),
 });
 export type UploadSignatureInput = z.infer<typeof uploadSignatureInput>;
 
 export interface UploadSignatureResponse {
-  mode: "cloudinary" | "mock";
-  cloudName?: string;
-  apiKey?: string;
-  timestamp?: number;
-  signature?: string;
+  mode: "s3" | "mock";
+  bucket?: string;
+  key?: string;
   folder?: string;
   uploadUrl?: string;
+  viewUrl?: string;
 }
 
 export const reportQueryInput = z.object({

@@ -44,7 +44,7 @@ import {
 import { getDatabase } from "../../infrastructure/database.js";
 import { demoService } from "../demo/demo.service.js";
 import { notificationService } from "../notifications/notification.service.js";
-import { cloudinaryService } from "../uploads/cloudinary.service.js";
+import { s3Service } from "../uploads/s3.service.js";
 
 type Transaction = TransactionSql<Record<string, never>>;
 export type OperationsScope = { user: AuthUser; shopId: string; demoToken?: string };
@@ -419,11 +419,11 @@ export const operationsRepository = {
     });
   },
 
-  createUploadSignature(
+  async createUploadSignature(
     scope: OperationsScope,
     input: UploadSignatureInput,
-  ): UploadSignatureResponse {
-    return cloudinaryService.createUploadSignature(scope.shopId, input);
+  ): Promise<UploadSignatureResponse> {
+    return s3Service.createUploadSignature(scope.shopId, input);
   },
 
   async getDashboard(
