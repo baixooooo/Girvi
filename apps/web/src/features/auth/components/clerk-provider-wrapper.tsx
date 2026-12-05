@@ -34,6 +34,10 @@ interface ClerkProviderWrapperProps {
 export function ClerkProviderWrapper({ children }: ClerkProviderWrapperProps) {
   const publishableKey = env.VITE_CLERK_PUBLISHABLE_KEY;
 
+  if (!publishableKey) {
+    return <>{children}</>;
+  }
+
   return (
     <ClerkProvider publishableKey={publishableKey}>
       <TokenSynchronizer>{children}</TokenSynchronizer>
