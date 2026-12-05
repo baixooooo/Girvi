@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Database, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, Database, Lock, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Card, FOCUS_RING, Reveal, Section, SectionHeading } from "./primitives.js";
@@ -102,16 +102,6 @@ export function PricingSection() {
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div className="mt-6 border-t border-[#E4E4DF] pt-4">
-              <a
-                href="mailto:support@girvii.com"
-                className={`inline-flex items-center gap-2 text-[14px] font-medium text-[#365D49] hover:underline ${FOCUS_RING} rounded`}
-              >
-                <Mail className="h-4 w-4" />
-                support@girvii.com
-              </a>
             </div>
           </Card>
         </Reveal>

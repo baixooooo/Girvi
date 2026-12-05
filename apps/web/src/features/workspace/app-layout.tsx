@@ -16,7 +16,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
   CreditCard,
   FileText,
   LogOut,
@@ -52,7 +51,7 @@ import { cn } from "../../lib/utils.js";
 import { useUIStore } from "../../stores/ui-store.js";
 import { useCurrentUser } from "../auth/hooks/use-current-user.js";
 import { getRecords, listRecords, recordsPath, useDebounced } from "./operations-api.js";
-import { can, sections, shopPath, supportHref } from "./workspace-navigation.js";
+import { can, sections, shopPath } from "./workspace-navigation.js";
 import {
   easing,
   field,
@@ -482,23 +481,8 @@ function ShopShell({
               ),
           )}
         </nav>
-        <div className="border-border mt-auto space-y-1 border-t p-3">
-          <a
-            href={supportHref}
-            title={!open ? "Help and support" : undefined}
-            aria-label="Help and support"
-            className={cn(
-              menuRow,
-              "text-muted-foreground hover:text-foreground text-[14px] font-medium",
-              !open ? "justify-center px-0" : "px-3",
-            )}
-          >
-            <span className="grid size-5 shrink-0 place-items-center">
-              <CircleHelp size={18} aria-hidden="true" />
-            </span>
-            {open && <SidebarLabel>Help and support</SidebarLabel>}
-          </a>
-          {!mobile && (
+        {!mobile && (
+          <div className="border-border mt-auto border-t p-3">
             <button
               type="button"
               title={open ? "Collapse sidebar" : "Expand sidebar"}
@@ -523,8 +507,8 @@ function ShopShell({
               </span>
               {open && <SidebarLabel>Collapse sidebar</SidebarLabel>}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     );
   }

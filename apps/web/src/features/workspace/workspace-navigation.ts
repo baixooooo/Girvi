@@ -79,8 +79,6 @@ export const sections = [
   },
 ] as const;
 
-export const supportHref = "mailto:support@girvii.com";
-
 export function shopPath(shopId: string, subpath = "dashboard") {
   return "/app/" + encodeURIComponent(shopId) + "/" + subpath;
 }

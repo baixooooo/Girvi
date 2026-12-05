@@ -13,15 +13,6 @@ export function LandingFooter() {
             <p className="mt-3 max-w-[340px] text-[14px] leading-[1.6] text-[#696D68]">
               Pawnshop management software for Indian gold and silver counters.
             </p>
-            <p className="mt-3 text-[14px] text-[#696D68]">
-              Contact:{" "}
-              <a
-                href="mailto:support@girvii.com"
-                className={`font-medium text-[#20211F] hover:text-[#365D49] ${FOCUS_RING} rounded`}
-              >
-                support@girvii.com
-              </a>
-            </p>
           </div>
 
           <div>

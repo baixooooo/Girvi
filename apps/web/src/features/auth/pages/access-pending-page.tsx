@@ -184,17 +184,6 @@ export function AccessPendingPage() {
               workspace.
             </p>
           </div>
-
-          {/* Footer note */}
-          <div className="text-center text-xs text-[#696D68]">
-            Need immediate assistance? Reach us at{" "}
-            <a
-              href="mailto:support@girvii.com"
-              className="font-medium text-[#20211F] hover:underline"
-            >
-              support@girvii.com
-            </a>
-          </div>
         </div>
       </main>
     </div>
