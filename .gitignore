@@ -39,7 +39,7 @@ Thumbs.db
 .vercel/
 
 # Local storage
-uploads/
+/uploads/
 storage/
 tmp/
 temp/
