@@ -1,157 +1,97 @@
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import * as React from "react";
 import { Link } from "react-router-dom";
 
-import { SectionContainer } from "../../../components/shared/section-container.js";
-import { LANDING_IMAGES } from "../data/images.js";
-import { useAnalytics } from "../hooks/use-analytics.js";
+import { FOCUS_RING, MOTION_EASE } from "./primitives.js";
 
-const HERO_EASE = [0.22, 1, 0.36, 1] as const;
+const ProductShowcase = React.lazy(() =>
+  import("./product-showcase.js").then((m) => ({ default: m.ProductShowcase })),
+);
 
 export function HeroSection() {
-  const { track } = useAnalytics();
   const shouldReduceMotion = useReducedMotion();
 
-  const handleTourClick = () => {
-    track({ type: "product_tour_clicked" });
-
-    document.getElementById("product-demo")?.scrollIntoView({
-      behavior: shouldReduceMotion ? "instant" : "smooth",
+  const handleExploreClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    document.getElementById("product-showcase")?.scrollIntoView({
+      behavior: shouldReduceMotion ? "auto" : "smooth",
       block: "start",
     });
   };
 
   return (
-    <section className="relative overflow-hidden pb-16 pt-12 sm:pb-20 sm:pt-16 lg:pb-24 lg:pt-20">
-      <SectionContainer as="div">
-        <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-8">
-          {/* Hero editorial content */}
-          <div className="relative z-10 flex flex-col items-start lg:col-span-5">
-            {/* Smooth headline reveal */}
-            <motion.h1
-              initial={
-                shouldReduceMotion
-                  ? false
-                  : {
-                      opacity: 0,
-                      y: 14,
-                      filter: "blur(3px)",
-                    }
-              }
-              animate={{
-                opacity: 1,
-                y: 0,
-                filter: "blur(0px)",
-              }}
-              transition={{
-                duration: shouldReduceMotion ? 0 : 0.85,
-                ease: HERO_EASE,
-              }}
-              className="font-heading max-w-[640px] text-[42px] font-semibold leading-[1.08] tracking-[-0.045em] text-[#20211F] sm:text-[54px] lg:text-[60px] xl:text-[68px]"
-            >
-              <span className="block">A better way to run</span>{" "}
-              <span className="block">your pawnshop.</span>
-            </motion.h1>
+    <section className="py-20 sm:py-28 lg:py-32">
+      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[780px]">
+          <motion.h1
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.3, ease: MOTION_EASE }}
+            className="font-heading text-[32px] font-semibold leading-[1.08] tracking-[-0.035em] text-[#20211F] sm:text-[48px] lg:text-[64px]"
+          >
+            Your pawnshop, all together.
+          </motion.h1>
 
-            {/* Supporting copy */}
-            <motion.p
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: shouldReduceMotion ? 0 : 0.7,
-                delay: shouldReduceMotion ? 0 : 0.14,
-                ease: HERO_EASE,
-              }}
-              className="mt-6 max-w-[440px] text-base leading-[1.8] text-[#696D68] sm:text-lg"
-            >
-              Manage customers, pawn tickets and payments. Everything your business needs, in one
-              simple workspace.
-            </motion.p>
+          <motion.p
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: shouldReduceMotion ? 0 : 0.3,
+              delay: shouldReduceMotion ? 0 : 0.06,
+              ease: MOTION_EASE,
+            }}
+            className="mt-5 max-w-[560px] text-[16px] leading-[1.65] text-[#696D68] sm:text-[18px]"
+          >
+            Customers, pledges, payments and inventory. One workspace for everything that keeps your
+            business running.
+          </motion.p>
 
-            {/* Primary and secondary actions */}
-            <motion.div
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: shouldReduceMotion ? 0 : 0.6,
-                delay: shouldReduceMotion ? 0 : 0.26,
-                ease: HERO_EASE,
-              }}
-              className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4"
-            >
-              <Link
-                to="/signup"
-                onClick={() =>
-                  track({
-                    type: "primary_cta_clicked",
-                    location: "hero",
-                  })
-                }
-                className="group inline-flex items-center justify-center gap-3 rounded-lg bg-[#242824] px-6 py-3.5 text-sm font-medium text-white transition-colors duration-200 hover:bg-[#365D49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#365D49] focus-visible:ring-offset-4"
-              >
-                <span>Get started for free</span>
-
-                <ArrowRight
-                  className="size-4 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1"
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-              </Link>
-
-              <button
-                type="button"
-                onClick={handleTourClick}
-                className="group inline-flex items-center gap-2 py-3 text-sm font-medium text-[#20211F] transition-colors duration-200 hover:text-[#52765F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#365D49] focus-visible:ring-offset-4"
-              >
-                <span>Explore Girvii</span>
-
-                <ArrowDown
-                  className="size-4 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-y-0.5"
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-              </button>
-            </motion.div>
-
-            {/* Supporting note */}
-            <motion.p
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: shouldReduceMotion ? 0 : 0.5,
-                delay: shouldReduceMotion ? 0 : 0.38,
-                ease: HERO_EASE,
-              }}
-              className="mt-5 text-xs text-[#696D68]"
-            >
-              Free to get started.
-            </motion.p>
-          </div>
-
-          {/* Seamless editorial illustration */}
           <motion.div
             initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: shouldReduceMotion ? 0 : 0.85,
-              delay: shouldReduceMotion ? 0 : 0.08,
-              ease: HERO_EASE,
+              duration: shouldReduceMotion ? 0 : 0.3,
+              delay: shouldReduceMotion ? 0 : 0.12,
+              ease: MOTION_EASE,
             }}
-            className="relative flex min-w-0 items-center justify-center lg:col-span-7"
+            className="mt-8 flex flex-wrap items-center gap-6"
           >
-            <img
-              src={LANDING_IMAGES.hero.src}
-              alt={LANDING_IMAGES.hero.alt}
-              width={LANDING_IMAGES.hero.width}
-              height={LANDING_IMAGES.hero.height}
-              loading="eager"
-              decoding="async"
-              className="block h-auto w-full max-w-[680px] select-none object-contain"
-              draggable={false}
-            />
+            <Link
+              to="/signup"
+              className={`group inline-flex h-11 items-center gap-2 rounded-lg bg-[#242824] px-5 text-[14px] font-medium text-white transition-all duration-200 hover:-translate-y-[1px] hover:bg-[#323832] active:scale-[0.98] ${FOCUS_RING}`}
+            >
+              Get started
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-[2px]" />
+            </Link>
+
+            <a
+              href="#product-showcase"
+              onClick={handleExploreClick}
+              className={`group inline-flex items-center gap-1.5 rounded-lg py-1 text-[14px] font-medium text-[#20211F] underline decoration-[#E4E4DF] underline-offset-4 transition-colors hover:text-[#365D49] hover:decoration-[#365D49] ${FOCUS_RING}`}
+            >
+              Explore live preview
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-[2px]" />
+            </a>
           </motion.div>
         </div>
-      </SectionContainer>
+
+        {/* Live interactive product showcase directly below in the hero */}
+        <div id="product-showcase" className="mt-12 scroll-mt-20 sm:mt-14">
+          <React.Suspense
+            fallback={
+              <div className="flex min-h-[540px] items-center justify-center rounded-2xl border border-[#E4E4DF] bg-white text-[14px] text-[#696D68]">
+                Loading interactive workspace...
+              </div>
+            }
+          >
+            <ProductShowcase />
+          </React.Suspense>
+          <p className="mt-3 text-center text-[12px] text-[#696D68]">
+            Interactive preview with sample data.
+          </p>
+        </div>
+      </div>
     </section>
   );
 }
